@@ -1,0 +1,72 @@
+{
+ "tipo": "cortes",
+ "video": "longo.mp4",
+ "correcoes": {},
+ "encaixe": "cortar",
+ "focoX": 0.5,
+ "musica": false,
+ "enxugar": {
+  "zoom": true
+ },
+ "legenda": {
+  "ativa": true,
+  "fonte": "ariblk.ttf",
+  "tamanho": 100,
+  "tema": "classico"
+ },
+ "cortes": [
+  {
+   "titulo": "O erro que quase quebrou a empresa",
+   "inicio": 125.4,
+   "fim": 168.9,
+   "focoX": 0.38,
+   "carimbos": [
+    {
+     "t": 126.2,
+     "ate": 128.4,
+     "txt": "QUASE|QUEBROU",
+     "cor": "vermelho",
+     "som": "erro",
+     "zoom": 0.1
+    },
+    {
+     "t": 151,
+     "ate": 153,
+     "txt": "A VIRADA",
+     "cor": "verde",
+     "som": "ding",
+     "zoom": 0.08
+    }
+   ],
+   "chamada": "EPISÓDIO COMPLETO NO CANAL",
+   "legendaPost": "Ele quase perdeu tudo por causa de uma planilha.",
+   "hashtags": [
+    "empreendedorismo",
+    "podcast",
+    "negocios"
+   ]
+  },
+  {
+   "titulo": "Como ele dobrou as vendas em 30 dias",
+   "inicio": 402.1,
+   "fim": 441.5,
+   "carimbos": [
+    {
+     "t": 402.8,
+     "ate": 405,
+     "txt": "2X EM|30 DIAS",
+     "cor": "ouro",
+     "som": "ding3",
+     "zoom": 0.1
+    }
+   ],
+   "chamada": "EPISÓDIO COMPLETO NO CANAL",
+   "legendaPost": "A estratégia simples que dobrou as vendas.",
+   "hashtags": [
+    "vendas",
+    "marketing",
+    "podcast"
+   ]
+  }
+ ]
+}

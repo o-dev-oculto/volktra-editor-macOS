@@ -1,0 +1,46 @@
+VolktraEditor - editor de videos para redes sociais (versao macOS)
+===================================================================
+
+COMO COMECAR
+  1. De dois cliques em "Instalar VolktraEditor.command" (so na primeira vez).
+     Se o Mac disser que "nao pode ser aberto": botao direito > Abrir > Abrir
+     (so na primeira vez de cada arquivo .command).
+  2. De dois cliques no "VolktraEditor" da Mesa (ou em
+     "Abrir VolktraEditor.command"). O programa abre numa janela propria.
+     Para fechar, e so fechar a janela. Se tiver um video sendo editado ou um
+     upload em andamento, ele termina em segundo plano antes de fechar.
+     Se der algum problema ao abrir, o registro fica em
+     ~/Library/Application Support/VolktraEditor/servidor.log
+
+ATUALIZAR (versao nova)
+  Seus videos, projetos, sons, fontes e marcas NAO sao mexidos.
+  A versao nova vem sempre do GitHub (github.com/o-dev-oculto/volktra-editor-mac).
+  - Dois cliques em "Atualizar VolktraEditor.command" (na pasta do programa):
+    confere no GitHub, mostra o que mudou e atualiza. Se a pasta foi baixada
+    com "git clone", ele usa o git; se foi baixada como .zip, baixa o .zip
+    novo do GitHub. Arquivos do programa que voce mudou (estilos criados por
+    voce) ficam guardados em projetos/atualizacao-.../ para o Claude trazer
+    de volta (menu Atualizacoes).
+  - Pelo programa: menu "Atualizacoes" > "Procurar atualizacao" > "Atualizar
+    agora". Ele fecha, atualiza e abre sozinho.
+  - NAO instale do zero por cima.
+
+ONDE FICAM OS SEUS VIDEOS
+  Tudo o que voce cria fica na pasta "projetos":
+    projetos/video-<nome>/   um video (original, video_editado.mp4, legenda.srt)
+    projetos/voz-<nome>/     uma narracao aprimorada
+
+EXEMPLOS
+  A pasta "exemplos" tem modelos prontos. Os videos animados (inclusive com
+  elementos 3D) tem um atalho "Gerar exemplo ....command" para ver o resultado.
+
+AS OUTRAS PASTAS (nao precisa mexer)
+  licencas/      licencas das fontes e das bibliotecas usadas
+  motor/         o programa que edita os videos
+  interface/     a tela do VolktraEditor
+  fontes/        as fontes da legenda
+  sons/          seus efeitos e musicas importados (menu Sons e musicas)
+  cenas/         cenas de video animado que o Claude criou para voce (menu Cenas)
+  modelos-voz/   reconhecimento de fala (baixado pelo instalador)
+  node_modules/  bibliotecas (o instalador refaz se apagar)
+  .claude/       instrucoes do assistente Claude Code

@@ -1,0 +1,67 @@
+# Só sobe para o GitHub o que vai no pacote de venda (mesmas regras do motor/empacotar.mjs).
+# Fica de fora: projetos, node_modules, modelos-voz, pacote, examples-libs, CLAUDE.local.md,
+# .claude/vendedor, ideias e specs, ferramentas e estilo exclusivo do vendedor, fontes da Microsoft.
+
+/*
+!/.gitignore
+!/.gitattributes
+!/Abrir VolktraEditor.command
+!/Instalar VolktraEditor.command
+!/Atualizar VolktraEditor.command
+!/LEIA-ME.txt
+!/README.md
+!/.github/
+!/CLAUDE.md
+!/package.json
+!/package-lock.json
+!/motor/
+!/interface/
+!/fontes/
+!/exemplos/
+!/licencas/
+!/.claude/
+/.claude/*
+!/.claude/skills/
+!/.claude/docs/
+
+# arquivos de trabalho
+trabalho/
+node_modules/
+/interface/amostras-trabalho*
+*.parcial
+
+# gerados (instalador / empacotar)
+/motor/instalacao.json
+/motor/arquivos.json
+/motor/versoes-anteriores.json
+
+# só do vendedor
+/motor/empacotar.mjs
+/motor/blocos.js
+/motor/blocos-ilha.js
+
+# fontes: no GitHub (versão grátis) só as do programa; as do Kit Premium ficam em premium\fontes (o programa copia para fontes\)
+# e Arial Black / Impact são da Microsoft (o instalador copia do Windows do comprador)
+/fontes/*
+!/fontes/fontes.json
+!/fontes/montserrat-900.ttf
+!/fontes/poppins-500.ttf
+!/fontes/instrument-serif-400i.ttf
+/licencas/fontes/*
+!/licencas/fontes/montserrat-900.txt
+!/licencas/fontes/poppins-500.txt
+!/licencas/fontes/instrument-serif-400i.txt
+
+# Kit Premium (vendido à parte: pacote\VolktraEditor-Kit-Premium-<versão>.zip) — nunca vai para o GitHub
+/premium/
+
+# vídeos gerados dos exemplos e mídia de teste (o comprador gera com o atalho)
+/exemplos/**/video_editado.mp4
+/exemplos/**/legenda.srt
+/exemplos/**/palavras.json
+/exemplos/*/*.mp4
+/exemplos/*/*.mov
+/exemplos/*/*.mkv
+/exemplos/*/*.mp3
+/exemplos/*/*.wav
+/exemplos/*/*.m4a

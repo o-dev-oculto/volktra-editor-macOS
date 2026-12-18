@@ -1,0 +1,27 @@
+{
+  "name": "volktra-editor",
+  "version": "1.1.1",
+  "private": true,
+  "description": "VolktraEditor — editor de vídeos verticais para redes sociais (roda local, com o Claude Code)",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "interface": "node interface/servidor.mjs",
+    "verificar": "node motor/instalar.mjs",
+    "test": "node --test interface/youtube/testes"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1",
+    "ffmpeg-static": "5.2.0",
+    "playwright": "1.48.2",
+    "three": "0.170.0"
+  },
+  "allowScripts": {
+    "ffmpeg-static@5.2.0": true,
+    "onnxruntime-node@1.21.0": true,
+    "sharp@0.34.5": true,
+    "protobufjs@7.6.6": true
+  }
+}

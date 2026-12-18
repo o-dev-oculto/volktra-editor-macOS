@@ -1,0 +1,84 @@
+{
+ "tipo": "carrossel",
+ "formato": "feed",
+ "paleta": "volktra",
+ "fonteTitulo": "montserrat-900.ttf",
+ "fonteTexto": "poppins-500.ttf",
+ "perfil": "@seuperfil",
+ "numerar": true,
+ "slides": [
+  {
+   "tipo": "capa",
+   "etiqueta": "Imposto de Renda 2027",
+   "titulo": "3 erros que *travam* sua restituição",
+   "subtitulo": "O último quase todo mundo comete"
+  },
+  {
+   "tipo": "texto",
+   "icone": "alerta",
+   "titulo": "Erro 1: esquecer *rendimentos*",
+   "texto": "Conta poupança, freela e aluguel também entram. A Receita {cruza os dados} e manda pra malha."
+  },
+  {
+   "tipo": "lista",
+   "titulo": "Confira antes de enviar",
+   "itens": [
+    "Informe de rendimentos do banco",
+    "Recibos de saúde com CPF",
+    "Dependentes com CPF",
+    "Saldo de contas em 31/12"
+   ]
+  },
+  {
+   "tipo": "numero",
+   "numero": "1,2 mi",
+   "titulo": "caíram na *malha fina*",
+   "texto": "em 2026, a maioria por erro simples de digitação."
+  },
+  {
+   "tipo": "passos",
+   "titulo": "Como corrigir",
+   "itens": [
+    "Baixe o programa da Receita",
+    "Abra a declaração retificadora",
+    "Corrija e envie de novo"
+   ]
+  },
+  {
+   "tipo": "comparacao",
+   "titulo": "Simplificada x completa",
+   "esquerda": {
+    "titulo": "Simplificada",
+    "itens": [
+     "Desconto fixo de 20%",
+     "Sem recibos"
+    ]
+   },
+   "direita": {
+    "titulo": "Completa",
+    "itens": [
+     "Deduz saúde e escola",
+     "Vale com muitos gastos"
+    ]
+   }
+  },
+  {
+   "tipo": "citacao",
+   "texto": "Declarar certo é mais barato que corrigir depois",
+   "autor": "Contador experiente"
+  },
+  {
+   "tipo": "final",
+   "titulo": "Salva pra *não esquecer*",
+   "texto": "Manda pra quem vai declarar esse ano"
+  }
+ ],
+ "legendaPost": "Os 3 erros que mais travam a restituição — e como evitar cada um. Qual deles você já cometeu? 👇",
+ "hashtags": [
+  "impostoderenda",
+  "restituicao",
+  "financaspessoais",
+  "dinheiro",
+  "dicas"
+ ]
+}

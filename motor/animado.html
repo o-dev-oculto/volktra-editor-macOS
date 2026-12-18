@@ -1,0 +1,1521 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>VolktraEditor — vídeo animado</title>
+<!-- three.js r170 (node_modules\three, servido pelo animado.mjs) — só é carregado se o vídeo tiver elementos 3D -->
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// =====================================================================================
+// VolktraEditor — quadro a quadro do VÍDEO ANIMADO (aberto pelo motor\animado.mjs)
+// Tudo é desenhado por código (canvas 2D): fundo animado, cenas (título, texto, lista, número, cards,
+// comparação, passos, gráfico, tabela, imagem, alerta, pergunta, final), ícones e transições.
+// Os tempos (ini, fim, its = quando cada item entra) já chegam calculados pelo animado.mjs.
+// Marcação nos textos: "|" quebra a linha · *palavra* = cor de destaque · {palavra} = caixa colorida atrás.
+// =====================================================================================
+let W = 1080, H = 1920, S = 1, CFG, P, A, ES = {}; // ES = estilo de edição (padrao | cinetico | pixel)
+const cv = document.getElementById('c');
+const g = cv.getContext('2d');
+const FC = '"Segoe UI", Arial, sans-serif';            // texto corrido (negrito)
+const FE = '"Segoe UI Emoji", "Segoe UI Symbol", sans-serif';
+const IMGS = {}, PATHS = {};
+
+// ---------- utilidades
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, p) => a + (b - a) * p;
+const easeOut = (u) => 1 - Math.pow(1 - u, 3);
+const easeIn = (u) => u * u * u;
+const easeInOut = (u) => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+const easeBack = (u) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
+function aleat(semente) { let s = semente % 2147483647 || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function retArred(x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function rgb(c) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(c).trim());
+  if (m) { const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+  const r = /rgba?\(([^)]+)\)/.exec(c); if (r) return r[1].split(',').slice(0, 3).map(Number);
+  return [255, 255, 255];
+}
+const alfa = (c, a) => { const [r, gg, b] = rgb(c); return `rgba(${r},${gg},${b},${a})`; };
+const contraste = (c) => { const [r, gg, b] = rgb(c); return 0.299 * r + 0.587 * gg + 0.114 * b > 150 ? '#0E1726' : '#FFFFFF'; };
+// cor por nome: verde, vermelho, ouro... | acento | acento2 | #RRGGBB
+const cor = (c, padrao) => !c ? (padrao || P.acento) : c === 'acento' ? P.acento : c === 'acento2' ? P.acento2 : c === 'texto' ? P.texto : (CFG.cores[c] || c);
+// T = títulos/palavras grandes (fonte do estilo) · C = texto corrido · M = monoespaçada (terminal)
+// S = serifada itálica (~palavra~) · R = script (letra cursiva) — fontes extras dos estilos de motion (visuais.mjs FONTES_EXTRAS)
+const fnt = (fam, t) => fam === 'C' ? (ES.fonteTexto ? `${t}px Texto, ${FC}` : `bold ${t}px ${FC}`)
+  : fam === 'M' ? `${t}px Mono, Consolas, "Cascadia Mono", monospace`
+  : fam === 'S' ? `${t}px Serifa, Georgia, "Times New Roman", serif`
+  : fam === 'R' ? `${t}px Script, "Segoe Script", cursive`
+  : fam === 'F' ? `${t}px Fina, "Segoe UI Light", "Segoe UI", sans-serif` // fina (estilo vendas: linha de cima do título)
+  : `${t * (ES.escalaTitulo || 1)}px Titulo, "Arial Black", sans-serif`;
+// nuvem fofa 2D (bolinhas brancas com sombra azulada embaixo): fundo e transição "nuvem" do estilo vendas
+function nuvem2d(x, y, s, a = 1) {
+  const bolas = [[-150, 20, 95], [-70, -30, 120], [40, -55, 140], [150, -10, 110], [230, 30, 80], [-230, 40, 70], [60, 40, 120], [-40, 50, 110]];
+  g.save(); g.globalAlpha *= a;
+  for (const [dx, dy, r] of bolas) {
+    const cx = x + dx * s, cy = y + dy * s, rr = r * s;
+    const gr = g.createRadialGradient(cx - rr * 0.3, cy - rr * 0.4, rr * 0.1, cx, cy, rr);
+    gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.7, '#F1F5FF'); gr.addColorStop(1, '#C9D6F2');
+    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill();
+  }
+  g.restore();
+}
+const fmt = (v, casas) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+// ---------- animações de entrada
+const pop = (t, t0, d = 0.45) => t < t0 ? { a: 0, s: 0 } : { a: clamp((t - t0) / 0.12), s: easeBack(clamp((t - t0) / d)) };
+const sobe = (t, t0, d = 0.42, dist = 46) => t < t0 ? { a: 0, dy: 0 } : { a: clamp((t - t0) / (d * 0.6)), dy: (1 - easeOut(clamp((t - t0) / d))) * dist * S };
+const entra = (t, t0, d = 0.42, dist = 130) => t < t0 ? { a: 0, dx: 0 } : { a: clamp((t - t0) / (d * 0.6)), dx: (1 - easeOut(clamp((t - t0) / d))) * dist * S };
+
+// ---------- texto com marcação: "|" quebra · *destaque* · {caixa} · ~itálico serifado~
+function parse(txt) {
+  return String(txt ?? '').split('|').map((parte) => {
+    const out = []; let e = 0, buf = '';
+    const push = () => { for (const w of buf.split(/\s+/)) if (w) out.push({ w, e }); buf = ''; };
+    for (const ch of parte) {
+      if (ch === '*') { push(); e = e === 1 ? 0 : 1; }
+      else if (ch === '~') { push(); e = e === 3 ? 0 : 3; }
+      else if (ch === '{') { push(); e = 2; }
+      else if (ch === '}') { push(); e = 0; }
+      else buf += ch;
+    }
+    push(); return out;
+  });
+}
+// quebra em linhas (até "linhas") diminuindo a fonte até caber em "larg"
+function montar(txt, { fam = 'T', tam, min, larg, linhas: maxL = 4, alt = 1.14 }) {
+  tam = Math.round(tam); min = Math.round(min ?? tam * 0.5);
+  const partes = parse(txt);
+  for (let t = tam; ; t -= 2) {
+    g.font = fnt(fam, t);
+    const esp = g.measureText(' ').width, pad = t * 0.17;
+    const L = [];
+    for (const p of partes) {
+      let cur = [], w = 0;
+      for (const tk of p) {
+        if (tk.e === 3) g.font = fnt('S', t * 1.12);
+        const tw = g.measureText(tk.w).width + (tk.e === 2 ? pad * 2 : 0);
+        if (tk.e === 3) g.font = fnt(fam, t);
+        const nw = cur.length ? w + esp + tw : tw;
+        if (cur.length && nw > larg) { L.push({ p: cur, w }); cur = [{ ...tk, tw }]; w = tw; }
+        else { cur.push({ ...tk, tw }); w = nw; }
+      }
+      if (cur.length) L.push({ p: cur, w });
+    }
+    if ((L.length <= maxL && L.every((l) => l.w <= larg)) || t - 2 < min) {
+      return { t, L, esp, pad, fam, larg, lh: t * alt, h: Math.max(1, L.length) * t * alt, w: Math.min(larg, Math.max(0, ...L.map((l) => l.w))), n: L.reduce((s, l) => s + l.p.length, 0) };
+    }
+  }
+}
+function sombraTexto() {
+  if (ES.brutal) return;
+  if (ES.brilho) { g.shadowColor = alfa(P.acento, 0.75); g.shadowBlur = 22 * S; g.shadowOffsetY = 0; return; } // neon
+  g.shadowColor = P.claro ? 'rgba(14,23,38,0.14)' : 'rgba(0,0,0,0.5)';
+  g.shadowBlur = 16 * S; g.shadowOffsetY = 5 * S;
+}
+// escreve o bloco com o topo em y. anim(k = nº da palavra, i = nº da linha) → { a, s, dy }
+function escrever(m, x, y, o = {}) {
+  const { alinha = 'center', cor: c = P.texto, corA = P.acento, anim = null, sombra = true } = o;
+  g.save();
+  g.font = fnt(m.fam, m.t); g.textBaseline = 'middle'; g.textAlign = 'left';
+  let k = 0;
+  m.L.forEach((l, i) => {
+    const cy = y + m.lh * (i + 0.5);
+    const esc = l.w > m.larg ? m.larg / l.w : 1;
+    const x0 = alinha === 'center' ? x - l.w * esc / 2 : alinha === 'right' ? x - l.w * esc : x;
+    g.save(); g.translate(x0, cy); g.scale(esc, 1);
+    let cx = 0;
+    for (const tk of l.p) {
+      const an = anim ? anim(k, i) : null; k++;
+      const a = an ? an.a : 1;
+      if (a > 0.002) {
+        g.save(); g.globalAlpha *= clamp(a);
+        const s = an?.s ?? 1, dy = an?.dy ?? 0, mx = cx + tk.tw / 2;
+        g.translate(mx, dy); g.scale(s, s); g.translate(-mx, 0);
+        if (tk.e === 2 && ES.rabisco) { // caderno: marca-texto amarelo torto atrás da palavra
+          g.save(); g.fillStyle = 'rgba(255,214,0,0.55)'; g.beginPath();
+          const hh = m.t * 0.62; g.moveTo(cx - 4 * S, -hh * 0.2); g.lineTo(cx + tk.tw + 6 * S, -hh * 0.45); g.lineTo(cx + tk.tw + 2 * S, hh * 0.55); g.lineTo(cx - 6 * S, hh * 0.6); g.closePath(); g.fill(); g.restore();
+          g.fillStyle = c; g.fillText(tk.w, cx + m.pad, m.t * 0.04);
+        } else if (tk.e === 2) {
+          const hh = m.t * 1.1;
+          g.save(); if (!P.claro) { g.shadowColor = alfa(corA, 0.45); g.shadowBlur = 24 * S; }
+          retArred(cx, -hh / 2, tk.tw, hh, m.t * 0.2); g.fillStyle = corA; g.fill(); g.restore();
+          g.fillStyle = contraste(corA); g.fillText(tk.w, cx + m.pad, m.t * 0.04);
+        } else if (tk.e === 3) { // itálico serifado (estilos de motion: "MOVE. ~criativo~")
+          if (sombra) sombraTexto();
+          g.font = fnt('S', m.t * 1.12); g.fillStyle = c; g.fillText(tk.w, cx, m.t * 0.06);
+        } else {
+          if (sombra) sombraTexto();
+          g.fillStyle = tk.e === 1 ? corA : c; g.fillText(tk.w, cx, m.t * 0.04);
+        }
+        g.restore();
+      }
+      cx += tk.tw + m.esp;
+    }
+    g.restore();
+  });
+  g.restore();
+}
+
+// ---------- ícones: nome da lista (desenho em linha), emoji ou imagem da pasta materiais\
+function icone(nome, cx, cy, tam, o = {}) {
+  if (!nome) return;
+  const { cor: c = P.acento, fundo = true } = o;
+  g.save();
+  if (IMGS[nome]) {
+    const im = IMGS[nome], e = Math.min(tam / im.width, tam / im.height);
+    g.drawImage(im, cx - im.width * e / 2, cy - im.height * e / 2, im.width * e, im.height * e);
+    g.restore(); return;
+  }
+  if (fundo && ES.rabisco) { // caderno: círculo rabiscado à mão
+    rabiscarCirculo(cx, cy, tam * 0.46, c, Math.max(2.5, tam * 0.03));
+  } else if (fundo && ES.brutal) { // quadrado colorido com contorno grosso e sombra dura
+    const q = tam * 0.86, r = tam * 0.14;
+    retArred(cx - q / 2 + tam * 0.06, cy - q / 2 + tam * 0.06, q, q, r); g.fillStyle = '#14161F'; g.fill();
+    retArred(cx - q / 2, cy - q / 2, q, q, r); g.fillStyle = c; g.fill(); g.lineWidth = Math.max(3, tam * 0.045); g.strokeStyle = '#14161F'; g.stroke();
+  } else if (fundo) {
+    g.beginPath(); g.arc(cx, cy, tam / 2, 0, Math.PI * 2);
+    g.fillStyle = alfa(c, P.claro ? 0.12 : 0.15); g.fill();
+    g.lineWidth = Math.max(2, tam * 0.028); g.strokeStyle = alfa(c, 0.6); g.stroke();
+  }
+  if (CFG.icones[nome]) {
+    const p = PATHS[nome] || (PATHS[nome] = new Path2D(CFG.icones[nome]));
+    const s = tam * (fundo ? 0.5 : 0.92) / 24;
+    g.translate(cx - 12 * s, cy - 12 * s); g.scale(s, s);
+    if (!P.claro) { g.shadowColor = alfa(c, 0.7); g.shadowBlur = 10; }
+    g.lineWidth = fundo ? 2.1 : 1.9; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = fundo && ES.brutal ? contraste(c) : c; g.stroke(p);
+  } else if (/^[a-z][a-z0-9-]*$/.test(nome)) { // nome de ícone que não existe: não escreve o nome na tela
+  } else {
+    g.font = `${tam * (fundo ? 0.5 : 0.86)}px ${FE}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.fillText(nome, cx, cy + tam * 0.04);
+  }
+  g.restore();
+}
+// marcador redondo de lista: check, x, número, ponto ou ícone
+function marcador(tipo, k, item, cx, cy, tam, c) {
+  if (tipo === 'numero') {
+    g.save(); g.beginPath(); g.arc(cx, cy, tam / 2, 0, 7); g.fillStyle = c; g.fill();
+    g.font = fnt('T', tam * 0.46); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = contraste(c);
+    g.fillText(String(k + 1), cx, cy + tam * 0.03); g.restore(); return;
+  }
+  if (tipo === 'ponto') { g.save(); g.beginPath(); g.arc(cx, cy, tam * 0.16, 0, 7); g.fillStyle = c; g.fill(); g.restore(); return; }
+  icone(tipo === 'icone' ? (item.icone || 'check') : tipo, cx, cy, tam, { cor: c });
+}
+function pilula(txt, cx, cy, tam, o = {}) {
+  const { cor: c = P.acento, cheia = false } = o;
+  g.save();
+  g.font = fnt('T', tam); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lw = g.measureText(txt).width + tam * 1.4, lh = tam * 1.7;
+  if (ES.brutal) { // etiqueta retangular com contorno
+    retArred(cx - lw / 2 + 4 * S, cy - lh / 2 + 4 * S, lw, lh, 4 * S); g.fillStyle = '#14161F'; g.fill();
+    retArred(cx - lw / 2, cy - lh / 2, lw, lh, 4 * S); g.fillStyle = c; g.fill(); g.lineWidth = 3 * S; g.strokeStyle = '#14161F'; g.stroke();
+    g.fillStyle = contraste(c); g.fillText(txt, cx, cy + tam * 0.05); g.restore(); return lh;
+  }
+  retArred(cx - lw / 2, cy - lh / 2, lw, lh, lh / 2);
+  if (cheia) { g.fillStyle = c; g.fill(); g.fillStyle = contraste(c); }
+  else { g.fillStyle = alfa(c, P.claro ? 0.1 : 0.13); g.fill(); g.lineWidth = 3 * S; g.strokeStyle = c; g.stroke(); g.fillStyle = c; }
+  g.fillText(txt, cx, cy + tam * 0.05);
+  g.restore();
+  return lh;
+}
+function cartao(x, y, w, h, o = {}) {
+  const { borda = P.borda, r = 30 * S, brilho = 0, fundo = P.card, linha = 3 * S } = o;
+  if (ES.rabisco) { // caderno: papel branco com contorno de caneta tremido (2 passadas)
+    g.save(); g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(x + 6 * S, y + 8 * S, w, h); g.fillStyle = P.card; g.fillRect(x, y, w, h);
+    rabiscarRet(x, y, w, h, brilho ? P.acento2 : '#22252B', (brilho ? 4 : 3) * S); g.restore(); return;
+  }
+  if (ES.brilho) { // neon: vidro escuro com borda acesa
+    g.save(); retArred(x, y, w, h, r); g.fillStyle = /rgba/.test(fundo) || fundo === P.card ? P.card : fundo; g.fill();
+    g.shadowColor = alfa(P.acento, 0.9); g.shadowBlur = (18 + 22 * brilho) * S; g.lineWidth = (3 + 2 * brilho) * S; g.strokeStyle = /rgba\(0,0,0/.test(borda) ? P.acento : (brilho ? P.acento2 : P.acento); g.stroke(); g.restore(); return;
+  }
+  if (ES.brutal) { // contorno grosso + sombra dura deslocada (sem desfoque)
+    const d = 9 * S, rr = Math.min(r, 10 * S);
+    g.save(); retArred(x + d, y + d, w, h, rr); g.fillStyle = '#14161F'; g.fill();
+    retArred(x, y, w, h, rr); g.fillStyle = /rgba/.test(fundo) ? P.card : fundo; g.fill();
+    if (brilho) { retArred(x - 6 * S, y - 6 * S, w + 12 * S, h + 12 * S, rr + 4 * S); g.lineWidth = 5 * S; g.strokeStyle = alfa(P.acento2, brilho); g.stroke(); }
+    retArred(x, y, w, h, rr); g.lineWidth = 5 * S; g.strokeStyle = '#14161F'; g.stroke(); g.restore();
+    return;
+  }
+  g.save();
+  if (P.claro) { g.shadowColor = 'rgba(14,23,38,0.10)'; g.shadowBlur = 30 * S; g.shadowOffsetY = 10 * S; }
+  else if (brilho) { g.shadowColor = alfa(borda, 0.8 * brilho); g.shadowBlur = 40 * S * brilho; }
+  retArred(x, y, w, h, r); g.fillStyle = fundo; g.fill();
+  g.restore();
+  if (borda && linha) { g.save(); retArred(x, y, w, h, r); g.lineWidth = linha; g.strokeStyle = borda; g.stroke(); g.restore(); }
+}
+
+// ---------- traços "à mão" do estilo Caderno (tremem um pouco, sempre do mesmo jeito em cada quadro)
+function tremido(semente) { const r = aleat(semente); return (k) => (r() - 0.5) * k; }
+function rabiscarRet(x, y, w, h, c, lw) {
+  g.save(); g.strokeStyle = c; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (let passada = 0; passada < 2; passada++) {
+    const j = tremido(Math.round(x * 3 + y * 7 + w + passada * 13)), k = 5 * S;
+    g.beginPath(); g.moveTo(x + j(k), y + j(k));
+    g.quadraticCurveTo(x + w / 2 + j(k), y + j(k * 1.5), x + w + j(k), y + j(k));
+    g.quadraticCurveTo(x + w + j(k * 1.5), y + h / 2, x + w + j(k), y + h + j(k));
+    g.quadraticCurveTo(x + w / 2 + j(k), y + h + j(k * 1.5), x + j(k), y + h + j(k));
+    g.quadraticCurveTo(x + j(k * 1.5), y + h / 2, x + j(k) + 3 * S, y + j(k) - 2 * S);
+    g.stroke();
+  }
+  g.restore();
+}
+function rabiscarCirculo(cx, cy, r, c, lw) {
+  g.save(); g.strokeStyle = c; g.lineWidth = lw; g.lineCap = 'round';
+  const j = tremido(Math.round(cx * 5 + cy));
+  g.beginPath();
+  for (let a = 0; a <= Math.PI * 2.15; a += 0.2) { const rr = r * (1 + j(0.08)); const x = cx + Math.cos(a - 0.6) * rr, y = cy + Math.sin(a - 0.6) * rr; a ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.stroke(); g.restore();
+}
+
+// ---------- empilhar partes e centralizar na área (diminui tudo se não couber)
+function pilha(partes, gap) {
+  partes = partes.filter(Boolean);
+  const h = partes.reduce((s, p) => s + p.h, 0) + gap * Math.max(0, partes.length - 1);
+  const esc = Math.min(1, A.h / h);
+  const top = A.cy - h * esc / 2;
+  g.save(); g.translate(A.cx, top); g.scale(esc, esc); g.translate(-A.cx, 0);
+  let y = 0;
+  for (const p of partes) { p.d(y); y += p.h + gap; }
+  g.restore();
+}
+// título da cena (lista, cards, tabela…) com a barrinha de destaque embaixo
+function parteTitulo(c, t, tam = 74) {
+  if (!c.titulo || ES.tituloFixo) return null; // Pixel Pop: o título vai fixo no topo (tituloFixo)
+  const m = montar(c.titulo, { tam: tam * S, min: 42 * S, larg: A.w, linhas: 3 });
+  return {
+    h: m.h + 30 * S,
+    d: (y) => {
+      escrever(m, A.cx, y, { corA: cor(c.cor), anim: (k, i) => sobe(t, c.ini + 0.04 + i * 0.07) });
+      const p = easeOut(clamp((t - c.ini - 0.2) / 0.4)), bw = 130 * S * p;
+      if (p > 0) { retArred(A.cx - bw / 2, y + m.h + 10 * S, bw, 10 * S, 5 * S); g.fillStyle = cor(c.cor); g.fill(); }
+    },
+  };
+}
+function parteTexto(txt, t, t0, o = {}) {
+  if (!txt) return null;
+  const m = montar(txt, { fam: o.fam || 'C', tam: (o.tam || 46) * S, min: (o.min || 30) * S, larg: o.larg || A.w, linhas: o.linhas || 3, alt: 1.22 });
+  return { h: m.h, d: (y) => escrever(m, A.cx, y, { cor: o.cor || P.fraco, corA: o.corA || P.acento, anim: (k, i) => sobe(t, t0 + i * 0.06) }) };
+}
+function parteIcone(nome, t, t0, tam, c, flutua = true) {
+  if (!nome) return null;
+  return {
+    h: tam * S,
+    d: (y) => {
+      const p = pop(t, t0, 0.55); if (p.a <= 0) return;
+      const fl = flutua ? Math.sin((t - t0) * 2.4) * 7 * S : 0;
+      g.save(); g.globalAlpha *= p.a; g.translate(A.cx, y + tam * S / 2 + fl); g.scale(p.s, p.s);
+      icone(nome, 0, 0, tam * S, { cor: c }); g.restore();
+    },
+  };
+}
+const itensDe = (c) => (c.itens || []).map((it) => typeof it === 'string' ? { txt: it } : it);
+
+// =====================================================================================
+// CENAS
+// =====================================================================================
+const CENAS = {};
+
+// título de abertura: ícone grande, selo, título enorme, subtítulo
+CENAS.titulo = (c, t) => {
+  const corC = cor(c.cor);
+  const m = montar(c.txt, { tam: 128 * S, min: 62 * S, larg: A.w, linhas: 4, alt: 1.08 });
+  pilha([
+    parteIcone(c.icone, t, c.ini, 240, corC),
+    c.selo && { h: 64 * S, d: (y) => { const p = pop(t, c.ini + 0.08); if (p.a <= 0) return; g.save(); g.globalAlpha *= p.a; g.translate(A.cx, y + 32 * S); g.scale(p.s, p.s); pilula(c.selo, 0, 0, 34 * S, { cor: corC }); g.restore(); } },
+    { h: m.h, d: (y) => escrever(m, A.cx, y, { corA: corC, anim: (k, i) => { const q = pop(t, c.ini + 0.14 + i * 0.09, 0.5); return { a: q.a, s: q.s }; } }) },
+    parteTexto(c.sub, t, c.ini + 0.5, { tam: 50, linhas: 3 }),
+  ], 40 * S);
+};
+
+// frase de impacto (com ícone opcional); revelar: true = palavra por palavra
+CENAS.texto = (c, t) => {
+  const corC = cor(c.cor);
+  const m = montar(c.txt, { tam: (c.tamanho || 96) * S, min: 50 * S, larg: A.w, linhas: 7, alt: 1.14 });
+  const passo = Math.min(0.3, (c.dur * 0.62) / Math.max(1, m.n));
+  const anim = c.revelar
+    ? (k) => { const q = pop(t, (c.its?.[k] ?? c.ini + 0.12 + k * passo), 0.35); return { a: q.a, s: q.s }; }
+    : (k, i) => sobe(t, c.ini + 0.1 + i * 0.08);
+  pilha([
+    parteIcone(c.icone, t, c.ini, 210, corC),
+    { h: m.h, d: (y) => escrever(m, A.cx, y, { corA: corC, anim }) },
+    parteTexto(c.sub, t, c.ini + 0.45, { tam: 48, linhas: 3 }),
+  ], 46 * S);
+};
+
+// lista com marcador (check, x, número, ponto ou o ícone de cada item)
+CENAS.lista = (c, t) => {
+  const itens = itensDe(c);
+  const tipo = c.marcador || (itens.some((i) => i.icone) ? 'icone' : 'check');
+  const ic = 120 * S, pad = 32 * S, gap = 24 * S;
+  const linhas = itens.map((it) => {
+    const m = montar(it.txt, { fam: 'C', tam: 58 * S, min: 34 * S, larg: A.w - ic - pad * 3, linhas: 3, alt: 1.18 });
+    const ms = it.sub ? montar(it.sub, { fam: 'C', tam: 40 * S, min: 26 * S, larg: A.w - ic - pad * 3, linhas: 2, alt: 1.2 }) : null;
+    const th = m.h + (ms ? ms.h + 6 * S : 0);
+    return { it, m, ms, th, h: Math.max(ic, th) + pad * 1.4 };
+  });
+  const atual = c.its.filter((x) => t >= x).length - 1;
+  pilha([
+    parteTitulo(c, t),
+    ...linhas.map((L, k) => ({
+      h: L.h,
+      d: (y) => {
+        const e = entra(t, c.its[k]); if (e.a <= 0) return;
+        const corI = cor(L.it.cor, tipo === 'x' ? CFG.cores.vermelho : cor(c.cor));
+        g.save(); g.globalAlpha *= e.a; g.translate(e.dx, 0);
+        cartao(A.x0, y, A.w, L.h, { borda: alfa(corI, k === atual ? 0.85 : 0.3), brilho: k === atual ? 0.5 : 0 });
+        const q = pop(t, c.its[k] + 0.08, 0.5);
+        g.save(); g.translate(A.x0 + pad + ic / 2, y + L.h / 2); g.scale(q.s, q.s); marcador(tipo, k, L.it, 0, 0, ic, corI); g.restore();
+        const tx = A.x0 + pad * 2 + ic, ty = y + (L.h - L.th) / 2;
+        escrever(L.m, tx, ty, { alinha: 'left', corA: corI });
+        if (L.ms) escrever(L.ms, tx, ty + L.m.h + 6 * S, { alinha: 'left', cor: P.fraco, corA: corI });
+        g.restore();
+      },
+    })),
+  ], gap);
+};
+
+// número grande que conta (R$, %, anos...). anel: true = círculo de progresso (padrão quando é % até 100)
+CENAS.numero = (c, t) => {
+  const corC = cor(c.cor);
+  const v = +c.valor || 0, de = +c.de || 0;
+  const casas = c.casas ?? (String(c.valor).includes('.') ? String(c.valor).split('.')[1].length : 0);
+  // formato "relogio": valor/de em segundos, mostrado como cronômetro 00:14:59 (conta segundo a segundo)
+  const num = c.formato === 'relogio'
+    ? (x) => { x = Math.max(0, v < de ? Math.ceil(x - 1e-6) : Math.floor(x + 1e-6)); const d2 = (n) => String(n).padStart(2, '0'); return `${d2(Math.floor(x / 3600))}:${d2(Math.floor(x % 3600 / 60))}:${d2(x % 60)}`; }
+    : (x) => fmt(x, casas);
+  const t0 = c.ini + 0.25, d = c.contar ?? 1.2;
+  const p = easeOut(clamp((t - t0) / d));
+  const anel = c.anel ?? (c.sufixo === '%' && v >= 0 && v <= 100);
+  const txtFinal = (c.prefixo || '') + num(v) + (c.sufixo || '');
+  const larg = anel ? 420 * S : A.w * 0.96;
+  let tam = 240 * S; g.font = fnt('T', tam); const wf = g.measureText(txtFinal).width; if (wf > larg) tam *= larg / wf;
+  const caixa = anel ? 600 * S : tam * 1.15;
+  const ma = c.antes ? montar(c.antes, { fam: 'C', tam: 50 * S, min: 32 * S, larg: A.w, linhas: 2, alt: 1.2 }) : null;
+  const mt = c.txt ? montar(c.txt, { tam: 66 * S, min: 40 * S, larg: A.w, linhas: 3 }) : null;
+  pilha([
+    ma && { h: ma.h, d: (y) => escrever(ma, A.cx, y, { cor: P.fraco, corA: corC, anim: () => sobe(t, c.ini + 0.05) }) },
+    {
+      h: caixa,
+      d: (y) => {
+        const cy = y + caixa / 2;
+        if (anel) {
+          const r = 262 * S, a0 = -Math.PI / 2, ap = pop(t, c.ini + 0.05, 0.5);
+          g.save(); g.globalAlpha *= ap.a; g.translate(A.cx, cy); g.scale(ap.s, ap.s);
+          g.lineWidth = 36 * S; g.lineCap = 'round';
+          g.beginPath(); g.arc(0, 0, r, 0, 7); g.strokeStyle = P.card; g.stroke();
+          if (p > 0.001) { g.beginPath(); g.arc(0, 0, r, a0, a0 + Math.PI * 2 * (de + (v - de) * p) / 100); if (!P.claro) { g.shadowColor = alfa(corC, 0.8); g.shadowBlur = 30 * S; } g.strokeStyle = corC; g.stroke(); }
+          g.restore();
+        }
+        const q = pop(t, t0 - 0.1, 0.5); if (q.a <= 0) return;
+        const pulso = 1 + 0.07 * Math.exp(-Math.max(0, t - (t0 + d)) * 6) * (t > t0 + d ? 1 : 0);
+        g.save(); g.globalAlpha *= q.a; g.translate(A.cx, cy); g.scale(q.s * pulso, q.s * pulso);
+        g.font = fnt('T', tam); g.textAlign = 'center'; g.textBaseline = 'middle';
+        if (!P.claro) { g.shadowColor = alfa(corC, 0.55); g.shadowBlur = 40 * S; }
+        g.fillStyle = corC; g.fillText((c.prefixo || '') + num(de + (v - de) * (c.formato === 'relogio' && !c.suave ? Math.min(1, (t - t0) / d) : p)) + (c.sufixo || ''), 0, tam * 0.05);
+        g.restore();
+      },
+    },
+    mt && { h: mt.h, d: (y) => escrever(mt, A.cx, y, { corA: corC, anim: (k, i) => sobe(t, t0 + 0.35 + i * 0.08) }) },
+  ], 34 * S);
+};
+
+// cartões com ícone + título + texto (linhas ou grade 2x2 / em fila no horizontal)
+CENAS.cards = (c, t) => {
+  const itens = itensDe(c), n = itens.length;
+  const emLinhas = c.layout ? c.layout === 'linhas' : (CFG.orientacao === 'vertical' && n <= 3);
+  const gap = 26 * S;
+  const atual = c.its.filter((x) => t >= x).length - 1;
+  const desenhaCard = (it, k, x, y, w, h, corpo) => {
+    const q = pop(t, c.its[k], 0.5); if (q.a <= 0) return;
+    const corI = cor(it.cor, cor(c.cor));
+    g.save(); g.globalAlpha *= q.a; g.translate(x + w / 2, y + h / 2); g.scale(lerp(0.82, 1, clamp(q.s, 0, 1.2)), lerp(0.82, 1, clamp(q.s, 0, 1.2))); g.translate(-(x + w / 2), -(y + h / 2));
+    cartao(x, y, w, h, { borda: alfa(corI, k === atual ? 0.9 : 0.4), brilho: k === atual ? 0.55 : 0 });
+    corpo(corI);
+    g.restore();
+  };
+  if (emLinhas) {
+    const ic = 132 * S, pad = 34 * S, larg = A.w - ic - pad * 3;
+    const L = itens.map((it) => {
+      const mt = it.titulo ? montar(it.titulo, { tam: 56 * S, min: 36 * S, larg, linhas: 2 }) : null;
+      const mx = it.txt ? montar(it.txt, { fam: 'C', tam: 40 * S, min: 28 * S, larg, linhas: 3, alt: 1.2 }) : null;
+      const th = (mt?.h || 0) + (mx?.h || 0) + (mt && mx ? 8 * S : 0);
+      return { it, mt, mx, th, h: Math.max(ic, th) + pad * 2 };
+    });
+    pilha([parteTitulo(c, t), ...L.map((l, k) => ({
+      h: l.h,
+      d: (y) => desenhaCard(l.it, k, A.x0, y, A.w, l.h, (corI) => {
+        icone(l.it.icone, A.x0 + pad + ic / 2, y + l.h / 2, ic, { cor: corI });
+        const tx = A.x0 + pad * 2 + ic; let ty = y + (l.h - l.th) / 2;
+        if (l.mt) { escrever(l.mt, tx, ty, { alinha: 'left', cor: P.texto, corA: corI }); ty += l.mt.h + 8 * S; }
+        if (l.mx) escrever(l.mx, tx, ty, { alinha: 'left', cor: P.fraco, corA: corI });
+      }),
+    }))], gap);
+    return;
+  }
+  const cols = CFG.orientacao === 'horizontal' ? Math.min(n, 4) : (n === 1 ? 1 : 2);
+  const w = (A.w - gap * (cols - 1)) / cols, ic = (cols >= 3 ? 110 : 124) * S, pad = 28 * S;
+  const C = itens.map((it) => {
+    const mt = it.titulo ? montar(it.titulo, { tam: 52 * S, min: 30 * S, larg: w - pad * 2, linhas: 2 }) : null;
+    const mx = it.txt ? montar(it.txt, { fam: 'C', tam: 40 * S, min: 26 * S, larg: w - pad * 2, linhas: 4, alt: 1.2 }) : null;
+    return { it, mt, mx, h: pad * 2 + (it.icone ? ic + 20 * S : 0) + (mt?.h || 0) + (mx ? mx.h + 10 * S : 0) };
+  });
+  const filas = [];
+  for (let i = 0; i < n; i += cols) filas.push(C.slice(i, i + cols).map((x, j) => ({ ...x, k: i + j })));
+  pilha([parteTitulo(c, t), ...filas.map((fila) => {
+    const h = Math.max(...fila.map((x) => x.h));
+    const x0 = A.cx - (fila.length * w + (fila.length - 1) * gap) / 2;
+    return {
+      h,
+      d: (y) => fila.forEach((x, j) => {
+        const cx = x0 + j * (w + gap);
+        desenhaCard(x.it, x.k, cx, y, w, h, (corI) => {
+          let yy = y + pad;
+          if (x.it.icone) { icone(x.it.icone, cx + w / 2, yy + ic / 2, ic, { cor: corI }); yy += ic + 20 * S; }
+          if (x.mt) { escrever(x.mt, cx + w / 2, yy, { corA: corI }); yy += x.mt.h + 10 * S; }
+          if (x.mx) escrever(x.mx, cx + w / 2, yy, { cor: P.fraco, corA: corI });
+        });
+      }),
+    };
+  })], gap);
+};
+
+// duas colunas lado a lado (A x B), com "VS" no meio e vencedor opcional
+CENAS.comparacao = (c, t) => {
+  const lados = [c.a || {}, c.b || {}].map((l, j) => ({ ...l, itens: itensDe(l), cor: cor(l.cor, j ? P.acento : P.acento2) }));
+  const gapM = 44 * S, w = (A.w - gapM) / 2, pad = 24 * S, hh = 112 * S, icT = 120 * S;
+  const ordem = c.ordem; // [[lado, item]] na ordem em que entram (vem do animado.mjs)
+  const tItem = (j, k) => c.its[ordem.findIndex(([a, b]) => a === j && b === k)] ?? c.ini;
+  const cols = lados.map((l) => {
+    const mt = montar(l.titulo || (l === lados[0] ? 'A' : 'B'), { tam: 46 * S, min: 26 * S, larg: w - pad * 2 - 40 * S, linhas: 2, alt: 1.05 });
+    const its = l.itens.map((it) => montar(it.txt, { fam: 'C', tam: 44 * S, min: 26 * S, larg: w - pad * 2 - 54 * S, linhas: 4, alt: 1.18 }));
+    const corpo = (l.icone ? icT + 24 * S : 0) + its.reduce((s, m) => s + m.h + 22 * S, 0) + pad;
+    return { l, mt, its, hh: Math.max(hh, mt.h + 34 * S), corpo };
+  });
+  const H2 = Math.max(...cols.map((x) => x.hh + x.corpo + pad));
+  const ultimo = Math.max(c.ini, ...c.its);
+  const tv = c.tVencedor ?? ultimo + 0.6;
+  const venc = c.vencedor === 'a' ? 0 : c.vencedor === 'b' ? 1 : -1;
+  const pv = venc >= 0 ? easeOut(clamp((t - tv) / 0.4)) : 0;
+  pilha([parteTitulo(c, t), {
+    h: H2,
+    d: (y) => {
+      cols.forEach((col, j) => {
+        const x = A.x0 + j * (w + gapM);
+        const q = sobe(t, c.ini + 0.08 + j * 0.15, 0.45, 70); if (q.a <= 0) return;
+        g.save(); g.globalAlpha *= q.a * (venc >= 0 && venc !== j ? lerp(1, 0.5, pv) : 1); g.translate(0, q.dy);
+        cartao(x, y, w, H2, { borda: alfa(col.l.cor, venc === j ? lerp(0.4, 1, pv) : 0.4), brilho: venc === j ? pv : 0, linha: (venc === j ? lerp(3, 6, pv) : 3) * S });
+        g.save(); retArred(x, y, w, col.hh, 30 * S); g.clip(); g.fillStyle = col.l.cor; g.fillRect(x, y, w, col.hh); g.restore();
+        escrever(col.mt, x + w / 2, y + (col.hh - col.mt.h) / 2, { cor: contraste(col.l.cor), sombra: false, corA: contraste(col.l.cor) });
+        let yy = y + col.hh + pad;
+        if (col.l.icone) { icone(col.l.icone, x + w / 2, yy + icT / 2, icT, { cor: col.l.cor }); yy += icT + 24 * S; }
+        const mk = col.l.marcador || 'ponto';
+        col.its.forEach((m, k) => {
+          const e = sobe(t, tItem(j, k), 0.4, 30);
+          if (e.a > 0) {
+            g.save(); g.globalAlpha *= e.a; g.translate(0, e.dy);
+            marcador(mk, k, col.l.itens[k], x + pad + 22 * S, yy + Math.min(m.h, m.lh) / 2, 44 * S, col.l.cor);
+            escrever(m, x + pad + 54 * S, yy, { alinha: 'left', corA: col.l.cor });
+            g.restore();
+          }
+          yy += m.h + 22 * S;
+        });
+        g.restore();
+        if (venc === j && pv > 0) { // selo do vencedor
+          const q2 = pop(t, tv, 0.5);
+          g.save(); g.translate(x + w - 30 * S, y + 10 * S); g.scale(q2.s, q2.s);
+          g.beginPath(); g.arc(0, 0, 44 * S, 0, 7); g.fillStyle = CFG.cores.verde; g.fill();
+          icone('check', 0, 0, 62 * S, { cor: '#FFFFFF', fundo: false }); g.restore();
+        }
+      });
+      const q = pop(t, c.ini + 0.35, 0.5);
+      if (q.a > 0 && c.vs !== false) {
+        const vy = y + cols[0].hh / 2;
+        g.save(); g.globalAlpha *= q.a; g.translate(A.cx, vy); g.scale(q.s, q.s);
+        g.beginPath(); g.arc(0, 0, 50 * S, 0, 7); g.fillStyle = P.texto; g.fill();
+        g.lineWidth = 6 * S; g.strokeStyle = P.fundo[1]; g.stroke();
+        g.font = fnt('T', 36 * S); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = contraste(P.texto);
+        g.fillText(c.vs || 'VS', 0, 2 * S); g.restore();
+      }
+    },
+  }], 30 * S);
+};
+
+// passo a passo / linha do tempo: círculos numerados ligados por uma linha que "anda"
+CENAS.passos = (c, t) => {
+  const itens = itensDe(c), corC = cor(c.cor);
+  const ic = 112 * S, gap = 40 * S, larg = A.w - ic - 40 * S;
+  const L = itens.map((it) => {
+    const mt = montar(it.titulo || it.txt, { tam: 58 * S, min: 34 * S, larg, linhas: 2 });
+    const mx = it.titulo && it.txt ? montar(it.txt, { fam: 'C', tam: 42 * S, min: 28 * S, larg, linhas: 3, alt: 1.2 }) : null;
+    const th = mt.h + (mx ? mx.h + 6 * S : 0);
+    return { it, mt, mx, th, h: Math.max(ic, th) };
+  });
+  const tot = L.reduce((s, l) => s + l.h, 0) + gap * (L.length - 1);
+  pilha([parteTitulo(c, t), {
+    h: tot,
+    d: (y0) => {
+      const centros = []; let y = y0;
+      for (const l of L) { centros.push(y + (l.h > ic ? ic / 2 : l.h / 2)); y += l.h + gap; }
+      const cx = A.x0 + ic / 2;
+      // trilho + parte "andada"
+      g.save(); g.lineCap = 'round';
+      g.lineWidth = 8 * S; g.strokeStyle = P.card;
+      g.beginPath(); g.moveTo(cx, centros[0]); g.lineTo(cx, centros.at(-1)); g.stroke();
+      let ate = centros[0];
+      c.its.forEach((ti, k) => { if (k > 0 && t >= ti - 0.3) ate = lerp(centros[k - 1], centros[k], easeInOut(clamp((t - (ti - 0.3)) / 0.3))); });
+      if (t >= c.its[0]) { if (!P.claro) { g.shadowColor = alfa(corC, 0.7); g.shadowBlur = 16 * S; } g.strokeStyle = corC; g.beginPath(); g.moveTo(cx, centros[0]); g.lineTo(cx, ate); g.stroke(); }
+      g.restore();
+      y = y0;
+      L.forEach((l, k) => {
+        const ativo = t >= c.its[k], corI = cor(l.it.cor, corC);
+        const q = pop(t, c.its[k], 0.5);
+        g.save(); g.translate(cx, centros[k]);
+        if (!ativo) { g.beginPath(); g.arc(0, 0, ic / 2, 0, 7); g.fillStyle = P.fundo[1]; g.fill(); g.lineWidth = 4 * S; g.strokeStyle = alfa(P.texto, 0.25); g.stroke(); }
+        else {
+          g.scale(Math.max(0.01, q.s), Math.max(0.01, q.s));
+          g.beginPath(); g.arc(0, 0, ic / 2, 0, 7); if (!P.claro) { g.shadowColor = alfa(corI, 0.8); g.shadowBlur = 28 * S; } g.fillStyle = corI; g.fill(); g.shadowBlur = 0;
+        }
+        if (l.it.icone && ativo) icone(l.it.icone, 0, 0, ic * 0.95, { cor: contraste(corI), fundo: false });
+        else { g.font = fnt('T', ic * 0.44); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ativo ? contraste(corI) : alfa(P.texto, 0.4); g.fillText(String(k + 1), 0, ic * 0.03); }
+        g.restore();
+        const e = entra(t, c.its[k] + 0.05, 0.4, 80);
+        if (e.a > 0) {
+          g.save(); g.globalAlpha *= e.a; g.translate(e.dx, 0);
+          const tx = A.x0 + ic + 40 * S;
+          const ty2 = l.th <= ic ? centros[k] - l.th / 2 : y;
+          escrever(l.mt, tx, ty2, { alinha: 'left', corA: corI });
+          if (l.mx) escrever(l.mx, tx, ty2 + l.mt.h + 6 * S, { alinha: 'left', cor: P.fraco, corA: corI });
+          g.restore();
+        }
+        y += l.h + gap;
+      });
+    },
+  }], 34 * S);
+};
+
+// gráfico de barras horizontais que crescem (com o valor contando)
+CENAS.grafico = (c, t) => {
+  const itens = itensDe(c);
+  const max = c.max ?? Math.max(1e-9, ...itens.map((i) => +i.valor || 0));
+  const dest = [].concat(c.destaque ?? []);
+  const bh = 76 * S, gap = 34 * S;
+  const casas = c.casas ?? (itens.some((i) => String(i.valor).includes('.')) ? 1 : 0);
+  const L = itens.map((it) => ({ it, mr: montar(it.rotulo || '', { fam: 'C', tam: 44 * S, min: 28 * S, larg: A.w, linhas: 1 }) }));
+  pilha([parteTitulo(c, t), ...L.map((l, k) => ({
+    h: l.mr.h + 10 * S + bh,
+    d: (y) => {
+      const e = sobe(t, c.its[k], 0.35, 30); if (e.a <= 0) return;
+      const ehD = dest.includes(k), corI = cor(l.it.cor, ehD ? P.acento2 : cor(c.cor));
+      g.save(); g.globalAlpha *= e.a; g.translate(0, e.dy);
+      escrever(l.mr, A.x0, y, { alinha: 'left', cor: ehD ? corI : P.texto, corA: corI });
+      const by = y + l.mr.h + 10 * S;
+      retArred(A.x0, by, A.w, bh, bh / 2); g.fillStyle = P.card; g.fill();
+      const p = easeOut(clamp((t - c.its[k] - 0.1) / 0.75));
+      const val = (+l.it.valor || 0) * p;
+      const bw = Math.max(bh, A.w * clamp(val / max));
+      g.save(); if (!P.claro) { g.shadowColor = alfa(corI, ehD ? 0.9 : 0.45); g.shadowBlur = (ehD ? 34 : 16) * S; }
+      retArred(A.x0, by, bw, bh, bh / 2); g.fillStyle = corI; g.fill(); g.restore();
+      const rot = l.it.txt != null ? (p > 0.6 ? String(l.it.txt) : '') : (c.prefixo || '') + fmt(val, casas) + (c.sufixo || '');
+      if (rot) {
+        g.font = fnt('T', 42 * S); g.textBaseline = 'middle';
+        const lw = g.measureText(rot).width;
+        if (bw > lw + 50 * S) { g.textAlign = 'right'; g.fillStyle = contraste(corI); g.fillText(rot, A.x0 + bw - 26 * S, by + bh / 2 + 2 * S); }
+        else { g.textAlign = 'left'; g.fillStyle = P.texto; g.fillText(rot, A.x0 + bw + 18 * S, by + bh / 2 + 2 * S); }
+      }
+      g.restore();
+    },
+  }))], gap);
+};
+
+// tabela: cabeçalho colorido, linhas que entram uma a uma, linha de destaque que pulsa
+CENAS.tabela = (c, t) => {
+  const cols = c.colunas || [], linhas = c.linhas || [];
+  const nc = Math.max(cols.length, ...linhas.map((l) => l.length));
+  const dest = [].concat(c.destaque ?? []);
+  const base = 46 * S, padX = 28 * S;
+  g.font = fnt('C', base);
+  const larg = Array.from({ length: nc }, (_, j) => Math.max(
+    ...linhas.map((l) => g.measureText(String(l[j] ?? '')).width),
+    (() => { g.font = fnt('T', base * 0.86); const w = g.measureText(String(cols[j] ?? '')).width; g.font = fnt('C', base); return w; })(),
+  ) + padX * 2);
+  const natural = larg.reduce((s, x) => s + x, 0);
+  const f = Math.min(1, A.w / natural);
+  const ws = larg.map((x) => x * f + (A.w - natural * f) * (x / natural));
+  const hc = 96 * S, hl = 100 * S;
+  const tot = (cols.length ? hc : 0) + linhas.length * hl;
+  const corC = cor(c.cor);
+  const xs = ws.map((_, j) => A.x0 + ws.slice(0, j).reduce((s, x) => s + x, 0));
+  const celula = (txt, j, cy, fam, tam, corT) => {
+    g.font = fnt(fam, tam); g.textBaseline = 'middle'; g.fillStyle = corT;
+    const s = String(txt ?? '');
+    if (j === 0) { g.textAlign = 'left'; g.fillText(s, xs[j] + padX * f, cy); } else { g.textAlign = 'center'; g.fillText(s, xs[j] + ws[j] / 2, cy); }
+  };
+  pilha([parteTitulo(c, t), {
+    h: tot,
+    d: (y) => {
+      const q = sobe(t, c.ini + 0.1, 0.4, 40); if (q.a <= 0) return;
+      g.save(); g.globalAlpha *= q.a; g.translate(0, q.dy);
+      cartao(A.x0, y, A.w, tot, { borda: alfa(corC, 0.45), r: 28 * S });
+      g.save(); retArred(A.x0, y, A.w, tot, 28 * S); g.clip();
+      if (cols.length) { g.fillStyle = corC; g.fillRect(A.x0, y, A.w, hc); cols.forEach((txt, j) => celula(txt, j, y + hc / 2 + 2 * S, 'T', base * 0.86 * f, contraste(corC))); }
+      g.restore();
+      g.restore();
+      const y1 = y + (cols.length ? hc : 0);
+      linhas.forEach((lin, k) => {
+        const e = entra(t, c.its[k], 0.38, -90); if (e.a <= 0) return;
+        const ly = y1 + k * hl, ehD = dest.includes(k);
+        g.save(); g.globalAlpha *= e.a; g.translate(e.dx, 0);
+        if (k % 2 === 1 && !ehD) { g.fillStyle = alfa(P.texto, P.claro ? 0.04 : 0.04); g.fillRect(A.x0 + 3 * S, ly, A.w - 6 * S, hl); }
+        if (ehD) {
+          const pul = 0.75 + 0.25 * Math.sin((t - c.its[k]) * 5);
+          g.save(); if (!P.claro) { g.shadowColor = alfa(P.acento2, 0.9 * pul); g.shadowBlur = 30 * S; }
+          retArred(A.x0 - 8 * S, ly + 4 * S, A.w + 16 * S, hl - 8 * S, 20 * S); g.fillStyle = alfa(P.acento2, 0.16); g.fill();
+          g.lineWidth = 5 * S; g.strokeStyle = P.acento2; g.stroke(); g.restore();
+        }
+        lin.forEach((txt, j) => celula(txt, j, ly + hl / 2 + 2 * S, 'C', base * f, ehD ? P.acento2 : (j === 0 ? P.texto : P.fraco)));
+        g.restore();
+      });
+    },
+  }], 30 * S);
+};
+
+// modo "tela": print do usuário numa janela, como gravação de tela de tutorial.
+// camera [{ t (s desde o início da cena), x, y (foco, fração da imagem), zoom, dur (0,9 s de movimento) }]: a partir de t vai até lá e fica;
+// mouse [{ t, x, y (fração da imagem), clique }]: chega no ponto em t (anda nos 0,7 s antes) e clica; destaque [{ t, ate, x, y, w, h }] (fração da imagem)
+// largura/altura (fração da tela, 0,86/0,8), y (centro, 0,45), dx (deslocamento, fração da largura)
+function imagemTela(c, t, im) {
+  const tl = t - c.ini, ar = im.width / im.height;
+  let ww = W * (c.largura ?? 0.86), wh = ww / ar;
+  const mh = H * (c.altura ?? 0.8); if (wh > mh) { wh = mh; ww = wh * ar; }
+  const wx = W / 2 - ww / 2 + (c.dx ?? 0) * W, wy = H * (c.y ?? 0.45) - wh / 2;
+  const q = pop(t, c.ini + 0.05, 0.55); if (q.a <= 0) return;
+  // câmera: estado no instante tl (cada ponto começa a andar no seu t e chega em t + dur)
+  const cam = (Array.isArray(c.camera) && c.camera.length ? c.camera : [{ t: 0 }]);
+  let s = { x: cam[0].x ?? 0.5, y: cam[0].y ?? 0.5, z: Math.max(1, cam[0].zoom ?? 1) };
+  for (const k of cam.slice(1)) {
+    if (tl < (k.t ?? 0)) break;
+    const u = easeInOut(clamp((tl - k.t) / (k.dur ?? 0.9)));
+    s = { x: lerp(s.x, k.x ?? 0.5, u), y: lerp(s.y, k.y ?? 0.5, u), z: lerp(s.z, Math.max(1, k.zoom ?? 1), u) };
+  }
+  const hx = 0.5 / s.z, hy = 0.5 / s.z, fx = clamp(s.x, hx, 1 - hx), fy = clamp(s.y, hy, 1 - hy);
+  const ponto = (px, py) => ({ x: wx + ww / 2 + (px - fx) * ww * s.z, y: wy + wh / 2 + (py - fy) * wh * s.z });
+  g.save(); g.globalAlpha *= q.a;
+  // inclinar (radianos): o print entra torto e vai endireitando devagar, chegando um pouco mais perto (cara de câmera na mão)
+  const inc = (c.inclinar || 0) * (1 - 0.6 * easeOut(clamp(tl / Math.max(1, c.dur)))), empurra = c.inclinar ? 1 + 0.035 * clamp(tl / Math.max(1, c.dur)) : 1;
+  const sc = lerp(0.9, 1, clamp(q.s, 0, 1.1)) * empurra; g.translate(wx + ww / 2, wy + wh / 2); g.rotate(inc); g.scale(sc, sc); g.translate(-(wx + ww / 2), -(wy + wh / 2));
+  g.save(); g.shadowColor = alfa(P.acento, 0.45); g.shadowBlur = 40 * S; retArred(wx, wy, ww, wh, 18 * S); g.fillStyle = '#000'; g.fill(); g.restore();
+  g.save(); retArred(wx, wy, ww, wh, 18 * S); g.clip();
+  const o = ponto(0, 0); g.drawImage(im, o.x, o.y, ww * s.z, wh * s.z);
+  for (const d of c.destaque || []) { // retângulo verde em volta de uma área do print
+    if (tl < (d.t ?? 0) || tl > (d.ate ?? 1e9)) continue;
+    const e = easeOut(clamp((tl - (d.t ?? 0)) / 0.35)), f = d.ate != null ? clamp((d.ate - tl) / 0.25) : 1;
+    const a = ponto(d.x - d.w / 2, d.y - d.h / 2), b = ponto(d.x + d.w / 2, d.y + d.h / 2), pad = lerp(26, 8, e) * S;
+    if (d.rabisco ?? c.rabisco) { // círculo de caneta vermelha desenhado à mão, se fazendo em ~0,4 s (dá 1,1 volta, torto)
+      const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, rx = (b.x - a.x) / 2 + 34 * S, ry = (b.y - a.y) / 2 + 26 * S, r = aleat(Math.round(d.x * 1000 + d.y * 7));
+      const ini = r() * 6.28, vol = 6.28 * 1.12 * easeOut(clamp((tl - (d.t ?? 0)) / 0.4)), j = [r(), r(), r()];
+      g.save(); g.globalAlpha *= f; g.strokeStyle = '#FF2E3A'; g.lineWidth = 7 * S; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath();
+      for (let k = 0; k <= 60; k++) {
+        const an = ini + vol * k / 60, w = 1 + 0.06 * Math.sin(an * 2 + j[0] * 6) + 0.05 * (k / 60);
+        const px = cx + Math.cos(an) * rx * w, py = cy + Math.sin(an) * ry * w * (1 + 0.05 * j[1]);
+        k ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.stroke(); g.restore();
+      continue;
+    }
+    g.save(); g.globalAlpha *= e * f; g.strokeStyle = P.acento; g.lineWidth = 5 * S; g.shadowColor = P.acento; g.shadowBlur = 18 * S;
+    retArred(a.x - pad, a.y - pad, b.x - a.x + 2 * pad, b.y - a.y + 2 * pad, 14 * S); g.stroke(); g.restore();
+  }
+  g.restore();
+  retArred(wx, wy, ww, wh, 18 * S); g.lineWidth = 3 * S; g.strokeStyle = P.acento; g.stroke();
+  // mouse
+  const ms = Array.isArray(c.mouse) ? c.mouse : [];
+  if (ms.length && tl >= ms[0].t - 0.25) {
+    let mx = ms[0].x, my = ms[0].y;
+    for (let i = 1; i < ms.length; i++) {
+      const k = ms[i], mov = Math.min(0.7, Math.max(0.2, k.t - ms[i - 1].t - 0.1));
+      if (tl < k.t - mov) break;
+      const u = easeInOut(clamp((tl - (k.t - mov)) / mov)); mx = lerp(mx, k.x, u); my = lerp(my, k.y, u);
+    }
+    let clique = -1, esc = 1;
+    for (const p of ms) if (p.clique && tl >= p.t - 0.12 && tl < p.t + 0.5) {
+      clique = clamp((tl - p.t) / 0.45); esc = tl < p.t + 0.12 ? 1 - 0.18 * Math.sin(clamp((tl - p.t + 0.12) / 0.24) * Math.PI) : 1;
+    }
+    const pm = ponto(mx, my);
+    g.save(); g.globalAlpha *= clamp((tl - ms[0].t + 0.25) / 0.25); window.MOTION?.cursor?.(pm.x, pm.y, clique, esc * 1.1); g.restore();
+  }
+  g.restore();
+}
+
+// imagem enviada pelo usuário (card, print, foto, logo). modo "cheia" = tela toda; "tela" = print de tutorial (imagemTela); moldura: false = PNG solto
+CENAS.imagem = (c, t) => {
+  const im = IMGS[c.arquivo]; if (!im) return;
+  if (c.modo === 'tela') return imagemTela(c, t, im);
+  const u = clamp((t - c.ini) / c.dur);
+  const kb = 1 + (c.zoom ?? 0.06) * u;
+  if (c.modo === 'cheia') {
+    const e = Math.max(W / im.width, H / im.height) * kb;
+    const dx = (c.indice % 2 ? -1 : 1) * 30 * S * u;
+    g.drawImage(im, W / 2 - im.width * e / 2 + dx, H / 2 - im.height * e / 2, im.width * e, im.height * e);
+    const gr = g.createLinearGradient(0, H * 0.45, 0, H); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.82)');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    if (c.txt) {
+      const m = montar(c.txt, { tam: 84 * S, min: 46 * S, larg: A.w, linhas: 3 });
+      escrever(m, A.cx, A.y1 - m.h, { cor: '#FFFFFF', corA: cor(c.cor), anim: (k, i) => sobe(t, c.ini + 0.25 + i * 0.08) });
+    }
+    return;
+  }
+  const mt = c.txt ? montar(c.txt, { tam: 66 * S, min: 40 * S, larg: A.w, linhas: 3 }) : null;
+  const ti = parteTitulo(c, t);
+  const sobra = A.h - (mt ? mt.h + 36 * S : 0) - (ti ? ti.h + 30 * S : 0);
+  const e = Math.min(A.w / im.width, sobra / im.height, c.ampliar ? 99 : Math.max(1, 1.6 * S));
+  const iw = im.width * e, ih = im.height * e;
+  pilha([ti, {
+    h: ih,
+    d: (y) => {
+      const q = pop(t, c.ini + 0.05, 0.55); if (q.a <= 0) return;
+      const x = A.cx - iw / 2;
+      g.save(); g.globalAlpha *= q.a; g.translate(A.cx, y + ih / 2); const s = lerp(0.85, 1, clamp(q.s, 0, 1.15)); g.scale(s, s); g.translate(-A.cx, -(y + ih / 2));
+      if (c.moldura === false) {
+        g.shadowColor = P.claro ? 'rgba(14,23,38,0.18)' : 'rgba(0,0,0,0.55)'; g.shadowBlur = 40 * S; g.shadowOffsetY = 14 * S;
+        g.translate(A.cx, y + ih / 2); g.scale(kb, kb); g.drawImage(im, -iw / 2, -ih / 2, iw, ih);
+      } else {
+        cartao(x, y, iw, ih, { borda: P.borda, r: 30 * S, brilho: 0.3, linha: 0 });
+        g.save(); retArred(x, y, iw, ih, 30 * S); g.clip();
+        g.translate(A.cx, y + ih / 2); g.scale(kb, kb); g.drawImage(im, -iw / 2, -ih / 2, iw, ih); g.restore();
+        retArred(x, y, iw, ih, 30 * S); g.lineWidth = 4 * S; g.strokeStyle = P.borda; g.stroke();
+      }
+      g.restore();
+    },
+  }, mt && { h: mt.h, d: (y) => escrever(mt, A.cx, y, { corA: cor(c.cor), anim: (k, i) => sobe(t, c.ini + 0.35 + i * 0.08) }) }], 36 * S);
+};
+
+// alerta / atenção / dica: cartão grande com ícone que balança
+CENAS.alerta = (c, t) => {
+  const corC = cor(c.cor, CFG.cores.ouro), pad = 56 * S, w = A.w;
+  const mt = c.titulo ? montar(c.titulo, { tam: 84 * S, min: 48 * S, larg: w - pad * 2, linhas: 2 }) : null;
+  const mx = c.txt ? montar(c.txt, { fam: 'C', tam: 56 * S, min: 34 * S, larg: w - pad * 2, linhas: 6, alt: 1.22 }) : null;
+  const ic = 160 * S;
+  const h = pad * 2 + ic + 30 * S + (mt ? mt.h + 20 * S : 0) + (mx?.h || 0);
+  pilha([{
+    h,
+    d: (y) => {
+      const q = pop(t, c.ini, 0.5); if (q.a <= 0) return;
+      const u = t - c.ini, rot = Math.sin(u * 38) * 0.035 * Math.exp(-u * 4);
+      g.save(); g.globalAlpha *= q.a; g.translate(A.cx, y + h / 2); g.rotate(rot); const s = lerp(0.8, 1, clamp(q.s, 0, 1.2)); g.scale(s, s); g.translate(-A.cx, -(y + h / 2));
+      cartao(A.x0, y, w, h, { borda: corC, fundo: P.claro ? '#FFFFFF' : alfa(corC, 0.1), brilho: 0.7, linha: 6 * S, r: 40 * S });
+      let yy = y + pad;
+      const pul = 1 + 0.06 * Math.sin(u * 6);
+      g.save(); g.translate(A.cx, yy + ic / 2); g.scale(pul, pul); icone(c.icone || 'alerta', 0, 0, ic, { cor: corC }); g.restore();
+      yy += ic + 30 * S;
+      if (mt) { escrever(mt, A.cx, yy, { cor: corC, corA: P.texto, anim: (k, i) => sobe(t, c.ini + 0.15 + i * 0.07) }); yy += mt.h + 20 * S; }
+      if (mx) escrever(mx, A.cx, yy, { cor: P.texto, corA: corC, anim: (k, i) => sobe(t, c.ini + 0.3 + i * 0.06) });
+      g.restore();
+    },
+  }], 0);
+};
+
+// pergunta com opções (quiz). certa: índice da opção correta (fica verde no fim)
+CENAS.pergunta = (c, t) => {
+  const corC = cor(c.cor);
+  const ops = (c.opcoes || []).map((o) => typeof o === 'string' ? o : o.txt);
+  const m = montar(c.txt, { tam: 96 * S, min: 54 * S, larg: A.w, linhas: 4 });
+  const ow = A.w * (CFG.orientacao === 'horizontal' ? 0.7 : 0.92), oh = 112 * S;
+  const tc = c.certa != null ? (c.tCerta ?? c.fim - Math.min(1.3, c.dur * 0.3)) : Infinity;
+  pilha([
+    parteIcone(c.icone ?? 'pergunta', t, c.ini, 170, corC),
+    { h: m.h, d: (y) => escrever(m, A.cx, y, { corA: corC, anim: (k, i) => { const q = pop(t, c.ini + 0.1 + i * 0.08, 0.45); return { a: q.a, s: q.s }; } }) },
+    ...ops.map((txt, k) => ({
+      h: oh,
+      d: (y) => {
+        const e = entra(t, c.its[k], 0.38, 100); if (e.a <= 0) return;
+        const certa = t >= tc && k === c.certa, apagada = t >= tc && k !== c.certa;
+        const corO = certa ? CFG.cores.verde : corC;
+        const x = A.cx - ow / 2;
+        g.save(); g.globalAlpha *= e.a * (apagada ? 0.4 : 1); g.translate(e.dx, 0);
+        if (certa) { g.translate(A.cx, y + oh / 2); const s = lerp(1.12, 1, easeOut(clamp((t - tc) / 0.4))); g.scale(s, s); g.translate(-A.cx, -(y + oh / 2)); }
+        cartao(x, y, ow, oh, { borda: alfa(corO, certa ? 1 : 0.5), fundo: certa ? alfa(corO, 0.22) : P.card, brilho: certa ? 0.8 : 0, r: oh / 2 });
+        g.beginPath(); g.arc(x + oh / 2, y + oh / 2, oh * 0.34, 0, 7); g.fillStyle = corO; g.fill();
+        g.font = fnt('T', oh * 0.32); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = contraste(corO);
+        g.fillText(String.fromCharCode(65 + k), x + oh / 2, y + oh / 2 + 2 * S);
+        const mo = montar(txt, { fam: 'C', tam: 44 * S, min: 28 * S, larg: ow - oh * 2, linhas: 1 });
+        escrever(mo, x + oh, y + (oh - mo.h) / 2, { alinha: 'left', corA: corO });
+        if (certa) icone('check', x + ow - oh / 2, y + oh / 2, oh * 0.62, { cor: corO, fundo: false });
+        g.restore();
+      },
+    })),
+  ], 30 * S);
+};
+
+// final: chamada dourada que pulsa + confete + flash (desenhado no fim do quadro)
+CENAS.final = (c, t) => {
+  const corC = cor(c.cor, P.claro ? P.acento : CFG.cores.ouro); // dourado some em fundo claro
+  const u = t - c.ini;
+  const m = montar(c.txt || 'SEGUE PRA|MAIS DICAS!', { tam: 140 * S, min: 70 * S, larg: A.w, linhas: 4, alt: 1.06 });
+  const pul = u > 0.6 ? 1 + 0.035 * Math.sin((u - 0.6) * Math.PI * 2) : 1;
+  pilha([
+    parteIcone(c.icone, t, c.ini + 0.05, 190, corC),
+    { h: m.h, d: (y) => { g.save(); g.translate(A.cx, y + m.h / 2); g.scale(pul, pul); g.translate(-A.cx, -(y + m.h / 2)); escrever(m, A.cx, y, { cor: corC, corA: P.texto, anim: (k, i) => { const q = pop(t, c.ini + 0.05 + i * 0.1, 0.55); return { a: q.a, s: q.s }; } }); g.restore(); } },
+    parteTexto(c.sub, t, c.ini + 0.5, { tam: 52, linhas: 2, cor: P.texto }),
+    c.logo && IMGS[c.logo] && { h: 200 * S, d: (y) => { const q = pop(t, c.ini + 0.7); if (q.a <= 0) return; g.save(); g.globalAlpha *= q.a; g.translate(A.cx, y + 100 * S); g.scale(q.s, q.s); icone(c.logo, 0, 0, 200 * S); g.restore(); } },
+  ], 40 * S);
+  // confete
+  const r = aleat(97);
+  const cores = [P.acento, P.acento2, CFG.cores.ouro, '#FFFFFF'];
+  for (let i = 0; i < 80; i++) {
+    const x0 = r() * W, v = (260 + r() * 420) * S, y0 = -40 * S - r() * H * 0.6, giro = r() * 8 - 4, tam = (12 + r() * 16) * S, fase = r() * 6, corP = cores[i % 4];
+    const y = y0 + u * v; if (y > H + 40 || y < -60) continue;
+    g.save(); g.translate(x0 + Math.sin(u * 2 + fase) * 40 * S, y); g.rotate(fase + u * giro); g.scale(1, Math.cos(u * 6 + fase));
+    g.globalAlpha = clamp(u / 0.2) * 0.9; g.fillStyle = corP; g.fillRect(-tam / 2, -tam / 4, tam, tam / 2); g.restore();
+  }
+};
+
+// TIPOGRAFIA CINÉTICA: a frase aparece palavra por palavra (no tempo da fala). Palavras normais pequenas e leves;
+// *palavra* / {palavra} = palavra-chave GIGANTE (fonte do título), vermelha / branca. Linha só com palavras-chave = linha gigante.
+// c.toks = [{ w, e, t, l }] (montado pelo animado.mjs: tempo de cada palavra, alinhado à narração quando tem)
+CENAS.cinetico = (c, t) => {
+  const toks = c.toks || [];
+  const lado = c.lado || 'centro';
+  const tamN = (c.tamanho || 70) * S, larg = A.w * (CFG.orientacao === 'horizontal' ? 0.62 : 0.98);
+  // linhas lógicas → linhas visuais (quebra as normais compridas)
+  const logicas = [];
+  for (const tk of toks) (logicas[tk.l] = logicas[tk.l] || []).push(tk);
+  const linhas = [];
+  for (const L of logicas.filter(Boolean)) {
+    const grande = L.every((x) => x.e > 0);
+    if (grande) {
+      const txt = L.map((x) => x.w).join(' ');
+      g.font = fnt('T', 100); const w100 = g.measureText(txt).width;
+      const tam = Math.max(90 * S, Math.min((c.gigante || 250) * S, 100 * larg / w100));
+      linhas.push({ grande, toks: L, tam, h: tam * (ES.escalaTitulo || 1) * 1.02 });
+      continue;
+    }
+    let atual = [], w = 0;
+    for (const tk of L) {
+      const tam = tk.e ? tamN * 1.5 : tamN;
+      g.font = tk.e ? fnt('T', tam) : fnt('C', tam);
+      const tw = g.measureText(tk.w).width, esp = tamN * 0.28;
+      if (atual.length && w + esp + tw > larg) { linhas.push({ toks: atual, tam: tamN, h: tamN * 1.35 }); atual = []; w = 0; }
+      atual.push({ ...tk, tw, tam }); w += (atual.length > 1 ? esp : 0) + tw;
+    }
+    if (atual.length) linhas.push({ toks: atual, tam: tamN, h: Math.max(...atual.map((x) => x.tam)) * 1.3 });
+  }
+  const gap = 8 * S;
+  const altura = linhas.reduce((s, l) => s + l.h, 0) + gap * Math.max(0, linhas.length - 1);
+  const img = c.imagem ? 320 * S : 0;
+  pilha([
+    c.imagem && { h: img, d: (y) => { const p = pop(t, c.ini, 0.6); if (p.a <= 0) return; g.save(); g.globalAlpha *= p.a; g.translate(A.cx, y + img / 2 + Math.sin((t - c.ini) * 2) * 8 * S); g.scale(p.s, p.s); icone(c.imagem, 0, 0, img, { cor: P.acento, fundo: !IMGS[c.imagem] }); g.restore(); } },
+    {
+      h: altura,
+      d: (y0) => {
+        let y = y0;
+        linhas.forEach((L, i) => {
+          // destaque: cor de acento; em fundo vermelho/laranja o acento some, então vai branco
+          const quente = ['vermelho', 'laranja'].includes(c.fundo) && ES.fundo === 'cinema';
+          const corG = (tk) => tk.e === 2 || (quente && !tk.cor && !c.cor) ? P.texto : cor(tk.cor || c.cor, P.acento);
+          if (L.grande) {
+            const tw = L.toks[0].t; const u = clamp((t - tw) / 0.32);
+            if (t >= tw) {
+              const txt = L.toks.map((x) => x.w).join(' ');
+              g.save();
+              g.font = fnt('T', L.tam); g.textBaseline = 'middle'; g.textAlign = lado === 'esquerda' ? 'left' : lado === 'direita' ? 'right' : 'center';
+              const x = lado === 'esquerda' ? A.x0 : lado === 'direita' ? A.x1 : A.cx, cy = y + L.h / 2;
+              // entra grande e assenta; com outras linhas em volta entra menor, para não passar por cima delas
+              const s = lerp(linhas.length > 1 ? 1.2 : 1.65, 1, easeOut(u)), rot = (c.inclinar ?? true) ? (i % 2 ? 1 : -1) * 0.035 * (1 - 0.3 * easeOut(u)) : 0;
+              g.translate(x, cy); g.rotate(rot); g.scale(s, s);
+              g.globalAlpha *= clamp(u * 4);
+              if (u < 0.6) { // glitch na entrada: cópias deslocadas em vermelho/ciano
+                const k = (1 - u / 0.6) * 18 * S;
+                g.fillStyle = 'rgba(255,40,60,0.7)'; g.fillText(txt, -k, 0);
+                g.fillStyle = 'rgba(40,230,220,0.7)'; g.fillText(txt, k, k * 0.3);
+              }
+              if (!P.claro) { g.shadowColor = alfa(corG(L.toks[0]), 0.45); g.shadowBlur = 40 * S; }
+              g.fillStyle = corG(L.toks[0]); g.fillText(txt, 0, L.h * 0.04);
+              g.restore();
+            }
+          } else {
+            const total = L.toks.reduce((s, x, j) => s + x.tw + (j ? L.tam * 0.28 : 0), 0);
+            let x = lado === 'esquerda' ? A.x0 : lado === 'direita' ? A.x1 - total : A.cx - total / 2;
+            L.toks.forEach((tk, j) => {
+              if (j) x += L.tam * 0.28;
+              const prox = c.toks[tk.k + 1];
+              const u = clamp((t - tk.t) / (tk.e ? 0.3 : 0.2));
+              if (t >= tk.t) {
+                g.save();
+                g.font = tk.e ? fnt('T', tk.tam) : fnt('C', tk.tam); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+                const base = y + L.h * 0.74;
+                let txt = tk.w;
+                if (c.digitar && !tk.e) { // máquina de escrever, com cursor
+                  const dur = Math.max(0.12, Math.min(0.5, (prox ? prox.t : tk.t + 0.4) - tk.t));
+                  const n = Math.ceil(tk.w.length * clamp((t - tk.t) / dur));
+                  txt = tk.w.slice(0, n);
+                  if (n < tk.w.length || (!prox || t < prox.t) && Math.floor(t * 3) % 2 === 0) { const cw = g.measureText(txt).width; g.fillStyle = P.texto; g.fillRect(x + cw + 4 * S, base - tk.tam * 0.78, 5 * S, tk.tam * 0.9); }
+                } else {
+                  g.globalAlpha *= u;
+                  g.translate((1 - easeOut(u)) * 34 * S, (1 - easeOut(u)) * 10 * S);
+                  if (u < 1) g.filter = `blur(${((1 - u) * 7).toFixed(1)}px)`;
+                }
+                if (!P.claro && tk.e) { g.shadowColor = alfa(corG(tk), 0.45); g.shadowBlur = 26 * S; }
+                g.fillStyle = tk.e ? corG(tk) : P.texto; g.fillText(txt, x, base);
+                g.restore();
+              }
+              x += tk.tw;
+            });
+          }
+          y += L.h + gap;
+        });
+      },
+    },
+  ], 30 * S);
+};
+
+// TERMINAL / CHAT: janela onde o texto é digitado letra por letra (cursor piscando), respostas e notificação
+//   { barra (nome na barra da janela), titulo, prompt ("> "), txt (digitado), resposta: [linhas], modo: terminal|chat, notificacao: { titulo, txt }, velocidade }
+CENAS.terminal = (c, t) => {
+  const chat = c.modo === 'chat';
+  const t0 = c.ini + 0.35, vel = c.velocidade || 20;
+  const txt = String(c.txt || '');
+  const n = Math.max(0, Math.min(txt.length, Math.floor((t - t0) * vel)));
+  const fim = t0 + txt.length / vel;
+  const w = A.w, pad = 34 * S;
+  const fam = chat ? 'C' : 'M', tam = (chat ? 50 : 46) * S;
+  // quebra o texto (digitado) em linhas que cabem
+  g.font = fnt(fam, tam);
+  const larg = w - pad * 2 - (chat ? 120 * S : 0);
+  const linhas = []; let atual = '';
+  for (const p of ((c.prompt ?? (chat ? '' : '> ')) + txt).split(' ')) { const teste = atual ? atual + ' ' + p : p; if (g.measureText(teste).width > larg && atual) { linhas.push(atual); atual = p; } else atual = teste; }
+  linhas.push(atual);
+  const resp = [].concat(c.resposta || []);
+  const lh = tam * 1.45;
+  const corpo = chat ? Math.max(130 * S, linhas.length * lh + pad) : Math.max(c.altura ? c.altura * S : (CFG.orientacao === 'horizontal' ? 260 : 420) * S, pad * 2 + linhas.length * lh + resp.length * lh * 0.9 + 20 * S);
+  const barra = chat ? 0 : 64 * S;
+  const ntf = c.notificacao;
+  const tn = c.tNotificacao ?? fim + 0.5 + resp.length * 0.3;
+  pilha([
+    c.acima && parteTexto(c.acima, t, c.ini, { fam: 'T', tam: 120, min: 60, cor: P.texto, corA: P.acento2, linhas: 3 }),
+    {
+      h: barra + corpo,
+      d: (y) => {
+        const q = pop(t, c.ini, 0.5); if (q.a <= 0) return;
+        g.save(); g.globalAlpha *= q.a; g.translate(A.cx, y + (barra + corpo) / 2); const s = lerp(0.85, 1, clamp(q.s, 0, 1.1)); g.scale(s, s); g.translate(-A.cx, -(y + (barra + corpo) / 2));
+        const x = A.x0;
+        if (chat) {
+          cartao(x, y, w, corpo, { r: ES.brutal ? 10 * S : corpo / 2 > 70 * S ? 36 * S : corpo / 2, borda: alfa(P.acento2, 0.6), fundo: ES.brutal ? P.card : 'rgba(10,14,14,0.85)', brilho: t > fim ? 0.4 : 0 });
+        } else {
+          cartao(x, y, w, barra + corpo, { r: 22 * S, borda: alfa(P.acento2, 0.5), fundo: ES.brutal ? '#1A1C24' : 'rgba(12,12,14,0.92)' });
+          g.save(); retArred(x, y, w, barra, ES.brutal ? 8 * S : 22 * S); g.clip(); g.fillStyle = ES.brutal ? '#FFFFFF' : 'rgba(255,255,255,0.06)'; g.fillRect(x, y, w, barra); g.restore();
+          if (ES.brutal) { g.fillStyle = '#14161F'; g.fillRect(x, y + barra - 4 * S, w, 4 * S); }
+          [['#FF5F57', 0], ['#FEBC2E', 1], ['#28C840', 2]].forEach(([k, i]) => { g.beginPath(); g.arc(x + 34 * S + i * 28 * S, y + barra / 2, 9 * S, 0, 7); g.fillStyle = k; g.fill(); });
+          const nomeBarra = c.barra ?? (ES.tituloFixo ? '' : c.titulo || '');
+          if (nomeBarra) { g.font = fnt('M', 26 * S); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = ES.brutal ? '#14161F' : P.fraco; g.fillText(String(nomeBarra).replace(/\|/g, ' '), x + 130 * S, y + barra / 2); }
+        }
+        // texto digitado
+        g.font = fnt(fam, tam); g.textAlign = 'left'; g.textBaseline = 'middle';
+        let resto = n + (c.prompt ?? (chat ? '' : '> ')).length, ly = y + barra + (chat ? (corpo - linhas.length * lh) / 2 : pad) + lh / 2;
+        const corTxt = chat && ES.brutal ? P.texto : '#F3F3F3';
+        let cx = x + pad, cyc = ly;
+        linhas.forEach((l, i) => {
+          const vis = l.slice(0, Math.max(0, resto)); resto -= l.length + 1;
+          g.fillStyle = corTxt;
+          if (!chat && i === 0 && vis.startsWith('>')) { g.fillStyle = P.acento2; g.fillText('>', x + pad, ly); g.fillStyle = corTxt; g.fillText(vis.slice(1), x + pad + g.measureText('>').width, ly); }
+          else g.fillText(vis, x + pad, ly);
+          if (vis.length) { cx = x + pad + g.measureText(vis).width; cyc = ly; }
+          ly += lh;
+        });
+        if (t < fim + 0.6 || Math.floor(t * 2.5) % 2 === 0) { g.fillStyle = chat ? P.acento2 : P.acento2; g.fillRect(cx + 6 * S, cyc - tam * 0.55, chat ? 5 * S : tam * 0.55, tam * 1.1); }
+        if (chat) { // botão de enviar
+          const bx = x + w - 80 * S, by = y + corpo / 2, on = t > fim;
+          retArred(bx - 34 * S, by - 34 * S, 68 * S, 68 * S, 16 * S); g.fillStyle = on ? P.acento2 : alfa(P.texto, 0.2); g.fill();
+          icone('seta', bx, by, 46 * S, { cor: on ? contraste(P.acento2) : P.fraco, fundo: false });
+        }
+        resp.forEach((r, k) => {
+          const tr = fim + 0.3 + k * 0.3; if (t < tr) return;
+          g.globalAlpha = q.a * clamp((t - tr) / 0.2);
+          g.font = fnt('M', tam * 0.85); g.fillStyle = k === resp.length - 1 ? P.acento2 : '#9AA3A0';
+          g.fillText(r, x + pad, ly + k * lh * 0.9);
+        });
+        g.restore();
+      },
+    },
+    ntf && {
+      h: 150 * S,
+      d: (y) => {
+        const q = pop(t, tn, 0.5); if (q.a <= 0) return;
+        g.save(); g.globalAlpha *= q.a; g.translate(0, (1 - clamp(q.s, 0, 1)) * 40 * S);
+        cartao(A.x0, y, A.w, 150 * S, { r: 22 * S, borda: alfa(P.acento2, 0.6), fundo: ES.brutal ? P.card : 'rgba(10,14,14,0.9)', brilho: 0.4 });
+        icone('chat', A.x0 + 75 * S, y + 75 * S, 84 * S, { cor: P.acento2 });
+        g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.font = fnt('T', 44 * S); g.fillStyle = ES.brutal ? P.texto : '#FFFFFF'; g.fillText(ntf.titulo || '', A.x0 + 140 * S, y + 55 * S);
+        g.font = fnt('C', 32 * S); g.fillStyle = ES.brutal ? P.fraco : '#AAB3B0'; g.fillText(ntf.txt || '', A.x0 + 140 * S, y + 102 * S);
+        g.restore();
+      },
+    },
+  ], 34 * S);
+};
+
+// carimbo ("COMPLETO", "APROVADO") ou etiqueta ("NOVO!", "DING!") que bate em cima da cena
+//   c.carimbo = { txt, cor, t, tipo: carimbo|etiqueta, x, y (0–1 na área), rot (graus) }
+function carimbo(c, t) {
+  for (const k of [].concat(c.carimbo || [])) {
+    const t0 = k.t ?? c.ini + c.dur * 0.55; if (t < t0) continue;
+    const u = clamp((t - t0) / 0.2), corK = cor(k.cor, CFG.cores.verde);
+    const x = A.x0 + A.w * (k.x ?? 0.68), y = A.y0 + A.h * (k.y ?? 0.62);
+    const rot = (k.rot ?? (k.tipo === 'etiqueta' ? 7 : -11)) * Math.PI / 180;
+    g.save(); g.translate(x, y); g.rotate(rot);
+    const s = k.tipo === 'etiqueta' ? easeBack(clamp((t - t0) / 0.4)) : lerp(2.4, 1, easeIn(u));
+    g.scale(s, s); g.globalAlpha *= k.tipo === 'etiqueta' ? 1 : clamp(u * 2) * 0.92;
+    const tam = (k.tamanho || 54) * S;
+    g.font = fnt('T', tam); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = g.measureText(k.txt).width, bw = tw + tam * 1.1, bh = tam * 1.7;
+    if (k.tipo === 'etiqueta') {
+      retArred(-bw / 2 + 5 * S, -bh / 2 + 5 * S, bw, bh, 8 * S); g.fillStyle = '#14161F'; g.fill();
+      retArred(-bw / 2, -bh / 2, bw, bh, 8 * S); g.fillStyle = corK; g.fill(); g.lineWidth = 4 * S; g.strokeStyle = '#14161F'; g.stroke();
+      g.fillStyle = contraste(corK); g.fillText(k.txt, 0, tam * 0.06);
+    } else {
+      g.lineWidth = 7 * S; g.strokeStyle = corK; retArred(-bw / 2, -bh / 2, bw, bh, 10 * S); g.stroke();
+      g.lineWidth = 3 * S; retArred(-bw / 2 + 11 * S, -bh / 2 + 11 * S, bw - 22 * S, bh - 22 * S, 6 * S); g.stroke();
+      g.fillStyle = corK; g.fillText(k.txt, 0, tam * 0.06);
+    }
+    g.restore();
+  }
+}
+
+// título fixo no topo (Pixel Pop): selo pequeno + 2 linhas, a 2ª na cor de destaque
+function tituloFixo(c, t) {
+  if (!ES.tituloFixo || !c.titulo || ['titulo', 'final'].includes(c.tipo)) return;
+  if (ES.tituloModo === 'faixa') { // Notícia: etiqueta branca + faixa vermelha que estica da esquerda
+    const topo = CFG.orientacao === 'horizontal' ? 70 : 330, txt = String(c.titulo).replace(/\|/g, ' ');
+    const m = montar(txt, { tam: 68 * S, min: 40 * S, larg: A.w - 60 * S, linhas: 2, alt: 1.1 });
+    const p = easeOut(clamp((t - c.ini) / 0.4)), hb = m.h + 30 * S;
+    const selo = c.selo || CFG.selo;
+    if (selo) { g.save(); g.font = fnt('T', 30 * S); const sw = g.measureText(selo).width + 36 * S; g.fillStyle = '#FFFFFF'; g.fillRect(A.x0, topo, sw * p, 48 * S); g.fillStyle = P.acento; g.textBaseline = 'middle'; g.textAlign = 'left'; if (p > 0.6) g.fillText(selo, A.x0 + 18 * S, topo + 26 * S); g.restore(); }
+    const yb = topo + (selo ? 48 * S : 0);
+    g.save(); g.fillStyle = P.acento; g.fillRect(A.x0, yb, A.w * p, hb);
+    g.fillStyle = P.acento2; g.fillRect(A.x0, yb + hb, A.w * p * 0.4, 8 * S);
+    g.beginPath(); g.rect(A.x0, yb, A.w * p, hb); g.clip();
+    escrever(m, A.x0 + 30 * S, yb + 15 * S, { alinha: 'left', cor: '#FFFFFF', corA: P.acento2, sombra: false });
+    g.restore(); return;
+  }
+  const partes = String(c.titulo).split('|');
+  const topo = CFG.orientacao === 'horizontal' ? 60 : 290;
+  const selo = c.selo || CFG.selo;
+  if (selo) { const q = pop(t, c.ini, 0.4); if (q.a > 0) { g.save(); g.globalAlpha *= q.a; pilula(selo, A.cx, topo - 6 * S, 20 * S, { cor: P.acento2 }); g.restore(); } }
+  let y = topo + 44 * S;
+  partes.forEach((p, i) => {
+    const m = montar(p, { tam: 78 * S, min: 40 * S, larg: A.w, linhas: 1, alt: 1.25 });
+    const q = sobe(t, c.ini + 0.05 + i * 0.1, 0.35, -40);
+    escrever(m, A.cx, y, { cor: i === partes.length - 1 && partes.length > 1 ? P.acento : P.texto, corA: P.acento, anim: () => q, sombra: false });
+    y += m.h;
+  });
+}
+
+// apresentador: o personagem/foto do usuário no canto, trocando de pose a cada cena (pose = nome em CFG.apresentador.poses)
+function apresentador(t, c) {
+  const ap = CFG.apresentador; if (!ap || !c) return;
+  const pose = c.pose === false ? null : (c.pose || ap.padrao);
+  const arq = ap.poses?.[pose] || pose; const im = IMGS[arq]; if (!im) return;
+  const h = H * (ap.tamanho || (CFG.orientacao === 'horizontal' ? 0.5 : 0.3));
+  const w = im.width * h / im.height;
+  const u = clamp((t - c.ini) / 0.35);
+  const sy = 1 + 0.08 * Math.sin(u * Math.PI) * (1 - u), sx = 1 - 0.05 * Math.sin(u * Math.PI) * (1 - u);
+  const bob = Math.sin(t * 2.2) * 6 * S;
+  const x = ap.lado === 'esquerda' ? w / 2 + 10 * S : W - w / 2 - 10 * S, y = H + (ap.descer ?? 0.06) * h + bob;
+  g.save(); g.translate(x, y); g.scale(sx, sy);
+  if (ES.brutal) { g.shadowColor = 'rgba(20,22,31,0.35)'; g.shadowOffsetX = 8 * S; g.shadowOffsetY = 8 * S; }
+  g.drawImage(im, -w / 2, -h, w, h);
+  g.restore();
+}
+
+const REBOBINAR = 0.7; // s em que a cena anterior "volta a fita" antes da troca (transição rebobinar; o som vem do animado.mjs)
+// transições "por cima": mosaico de quadradinhos (pixels) e glitch
+function transicoes(t) { // o desenho de cada transição vem do Kit Premium (premium\motor\animado-premium.js) ou de um estilo criado pelo usuário
+  const T = window.TRANS?.cobre; if (!T) return;
+  for (let i = 1; i < CFG.cenas.length; i++) {
+    const c = CFG.cenas[i], f = T[c.transicao];
+    if (f) f(t, c.ini, i, CFG.paleta, c); // cor fixa durante a troca (o fundo pode alternar entre as cenas)
+  }
+}
+
+// =====================================================================================
+// FUNDO, CABEÇALHO, TRANSIÇÕES
+// =====================================================================================
+// fundos dos estilos (cinema, pixel, notícia, caderno, neon...): window.FUNDOS, do Kit Premium (premium\motor\animado-premium.js)
+// fundos de canal "dark" (cena com "fundo": estrelas | espiral | xadrez | branco), em qualquer estilo de fundo padrão:
+// estrelas = preto puro com pontinhos brancos piscando · espiral = raios pretos/cinza girando · xadrez = quadriculado escuro · branco = tela clara
+const FUNDOS_DARK = ['estrelas', 'espiral', 'xadrez', 'branco'];
+function fundoDark(t, v) {
+  const M = Math.max(W, H);
+  if (v === 'branco') {
+    g.fillStyle = '#F3F3F1'; g.fillRect(0, 0, W, H);
+  } else if (v === 'espiral') {
+    g.fillStyle = '#060606'; g.fillRect(0, 0, W, H);
+    const n = 28, giro = t * 0.12, torc = 1.6 / M, R = M * 0.9;
+    g.save(); g.translate(W / 2, H / 2); g.fillStyle = '#1B1B1B';
+    for (let i = 0; i < n; i += 2) { // cada raio é a faixa entre duas curvas torcidas
+      const a0 = giro + i * Math.PI * 2 / n, a1 = a0 + Math.PI * 2 / n;
+      g.beginPath(); g.moveTo(0, 0);
+      for (let r = 0; r <= R; r += R / 24) g.lineTo(Math.cos(a0 + r * torc) * r, Math.sin(a0 + r * torc) * r);
+      for (let r = R; r >= 0; r -= R / 24) g.lineTo(Math.cos(a1 + r * torc) * r, Math.sin(a1 + r * torc) * r);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+  } else if (v === 'xadrez') {
+    g.fillStyle = '#121212'; g.fillRect(0, 0, W, H);
+    const q = 170 * S, dx = (t * 10 * S) % (q * 2), dy = (t * 6 * S) % (q * 2);
+    g.fillStyle = '#1D1D1D';
+    for (let y = -q * 2 + dy, j = 0; y < H + q; y += q, j++) for (let x = -q * 2 + dx + (j % 2) * q; x < W + q; x += q * 2) g.fillRect(x, y, q, q);
+  } else { // estrelas
+    g.fillStyle = '#000000'; g.fillRect(0, 0, W, H);
+    const r = aleat(91);
+    for (let i = 0; i < 170; i++) {
+      const x = (r() * W + t * (4 + r() * 10) * S) % W, y = r() * H, s2 = (r() < 0.06 ? 5 : 1 + r() * 2.2) * S, f = r() * 9;
+      g.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * r()) * (0.55 + 0.45 * Math.sin(t * 1.7 + f))})`;
+      g.beginPath(); g.arc(x, y, s2, 0, 7); g.fill();
+    }
+  }
+  if (v !== 'branco') { const vg = g.createRadialGradient(W / 2, H / 2, M * 0.25, W / 2, H / 2, M * 0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = vg; g.fillRect(0, 0, W, H); }
+  const gr = aleat(Math.floor(t * 30) + 9); // grão de filme
+  for (let i = 0; i < 600; i++) { g.fillStyle = gr() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)'; g.fillRect(gr() * W, gr() * H, 2 * S, 2 * S); }
+}
+// paleta da cena de fundo branco: letra escura e verde mais fechado (o verde neon some no branco)
+const paletaBranca = (p) => ({ ...p, fundo: ['#F3F3F1', '#E9E9E6'], texto: '#0A0A0A', fraco: '#4A4A4A', acento: '#0E9F27', card: '#FFFFFF', borda: 'rgba(0,0,0,0.25)', grade: 'rgba(0,0,0,0.05)', claro: true });
+function fundo(t, c) {
+  if (FUNDOS_DARK.includes(c?.fundo) && !['cinema', 'pixel', 'caderno'].includes(ES.fundo)) return fundoDark(t, c.fundo);
+  if (window.MOTION?.fundos[ES.fundo]) return window.MOTION.fundos[ES.fundo](t, c); // planta | showreel | app (cenas-motion.js)
+  if (window.FUNDOS?.[ES.fundo]) return window.FUNDOS[ES.fundo](t, c); // cinema | pixel | noticia | caderno | neon (Kit Premium)
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, P.fundo[0]); gr.addColorStop(1, P.fundo[1]);
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const bolha = (x, y, r, c, a) => { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, alfa(c, a)); rg.addColorStop(1, alfa(c, 0)); g.fillStyle = rg; g.fillRect(0, 0, W, H); };
+  const M = Math.max(W, H);
+  bolha(W * (0.22 + 0.1 * Math.sin(t * 0.31)), H * (0.28 + 0.05 * Math.cos(t * 0.23)), M * 0.42, P.acento, P.claro ? 0.09 : 0.13);
+  bolha(W * (0.82 + 0.08 * Math.cos(t * 0.27)), H * (0.74 + 0.05 * Math.sin(t * 0.33)), M * 0.38, P.acento2, P.claro ? 0.07 : 0.07);
+  // pontinhos que andam devagar
+  const passo = 64 * S, desl = (t * 12 * S) % passo;
+  g.fillStyle = P.grade;
+  for (let y = -passo + desl; y < H + passo; y += passo) for (let x = passo / 2; x < W; x += passo) g.fillRect(x - 2.5 * S, y - 2.5 * S, 5 * S, 5 * S);
+  // partículas
+  const r = aleat(31);
+  for (let i = 0; i < 22; i++) {
+    const x = r() * W, v = (14 + r() * 30) * S, tam = (3 + r() * 7) * S, f = r() * 10;
+    const y = (H + 40) - ((t * v + r() * H * 1.2) % (H + 80));
+    g.beginPath(); g.arc(x + Math.sin(t * 0.8 + f) * 18 * S, y, tam, 0, 7);
+    g.fillStyle = alfa(i % 3 ? P.acento : P.acento2, P.claro ? 0.12 : 0.18 + 0.1 * Math.sin(t * 1.5 + f)); g.fill();
+  }
+  if (!P.claro) { // vinheta
+    const vg = g.createRadialGradient(W / 2, H / 2, M * 0.25, W / 2, H / 2, M * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.38)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  }
+}
+function cabecalho(t, cena, alfaCena) {
+  window.CABECALHOS?.[ES.fundo]?.(t, cena, alfaCena); // moldura fixa do estilo (Kit Premium: "AO VIVO" da Notícia...)
+  if (CFG.progresso) {
+    const y = CFG.orientacao === 'horizontal' ? 34 : 262, x0 = A.x0, w = A.w, h = 8 * S;
+    g.save(); g.globalAlpha = clamp(t / 0.4);
+    retArred(x0, y, w, h, h / 2); g.fillStyle = alfa(P.texto, 0.12); g.fill();
+    retArred(x0, y, Math.max(h, w * clamp(t / CFG.dur)), h, h / 2); g.fillStyle = P.acento; g.fill();
+    g.restore();
+  }
+  if (CFG.selo && !ES.tituloFixo && cena && !['titulo', 'final', 'cinetico', 'historia', 'enquete', 'adivinha', 'escolha', 'percurso', 'video'].includes(cena.tipo) && !cena.semSelo && cena.modo !== 'cheia') {
+    g.save(); g.globalAlpha = alfaCena;
+    pilula(CFG.selo, A.cx, A.y0 - 74 * S, 30 * S, { cor: P.acento });
+    g.restore();
+  }
+}
+// transição: a cena entra deslizando/crescendo e sai rápida para o lado (o whoosh vem do animado.mjs)
+function desenharCena(c, t) {
+  const ent = easeOut(clamp((t - c.ini) / 0.35));
+  const sai = c.ultima ? 0 : clamp((t - (c.fim - 0.3)) / 0.3);
+  // entrada = transição desta cena; saída = transição da PRÓXIMA (as duas metades da mesma troca)
+  const tr = c.transicao || 'corte', trS = c.saida || tr, T = window.TRANS || {};
+  const cobre = (x) => x === 'corte' || (T.cobreLista || []).includes(x); // o efeito vem por cima, em transicoes()
+  const gira = (x) => (T.gira || []).includes(x); // cubo/virar: a face gira inteira, sem sumir
+  const aE = cobre(tr) || gira(tr) || c.indice === 0 ? 1 : clamp((t - c.ini) / 0.14), aS = cobre(trS) || gira(trS) ? 1 : 1 - sai;
+  const a = Math.min(aE, aS);
+  if (a <= 0) return a;
+  let z = 1 + 0.028 * clamp((t - c.ini) / c.dur); // "câmera" empurrando devagar
+  if (CFG.camera) { // "camera": true no edicao.json = empurra mais e dá um soquinho de zoom em cada item que entra
+    z = 1 + 0.07 * easeInOut(clamp((t - c.ini) / c.dur));
+    for (const ti of [c.ini + 0.05, ...(c.ts || [])]) if (t >= ti) z += 0.035 * Math.exp(-(t - ti) * 7) * Math.min(1, (t - ti) * 30);
+  }
+  if (T.zoomEntrada?.[tr] && c.indice > 0) z *= T.zoomEntrada[tr](t, c); // ex.: tremor = soco de zoom na entrada
+  g.save(); g.globalAlpha = a;
+  g.translate(A.cx, A.cy);
+  const e = c.indice === 0 ? 1 : ent, s2 = cobre(trS) ? 0 : easeIn(sai);
+  // a cena se mexe na troca (deslizar, subir, giro, cubo, virar, desfoque, chicote, voo, zoom...): window.TRANS.mov, do Kit Premium
+  if (e < 1) T.mov?.[tr]?.entra?.(e, c);
+  if (s2 > 0) T.mov?.[trS]?.sai?.(s2, c);
+  g.scale(z, z);
+  g.translate(-A.cx, -A.cy);
+  CENAS[c.tipo](c, t);
+  carimbo(c, t);
+  g.restore();
+  g.save(); g.globalAlpha = a; tituloFixo(c, t); g.restore();
+  window.MOTION?.cursorCena?.(c, t, a); // cursor de mouse da cena ("cursor": [{ t, x, y, clique }])
+  return a;
+}
+
+// =====================================================================================
+// 3D (motor\tres.js, three.js r170): cena "3d" e "fundo3d" em qualquer cena
+// =====================================================================================
+// cores já resolvidas para o tres.js (ele não conhece a paleta nem os nomes de cor)
+const pal3d = (c = {}) => ({
+  acento: cor(c.cor), acento2: cor(c.cor2, P.acento2), texto: P.texto, claro: !!P.claro,
+  fundo0: P.fundo[0], fundo1: P.fundo[1], cor: (x) => cor(x),
+});
+CENAS['3d'] = (c, t) => {
+  const vertical = CFG.orientacao !== 'horizontal';
+  const temTexto = !!(c.titulo || c.txt);
+  const h3 = Math.round((c.altura ?? (vertical ? (temTexto ? 880 : 1150) : (temTexto ? 560 : 780))) * (vertical ? 1 : 1));
+  const w3 = Math.round(A.w);
+  const corC = cor(c.cor);
+  const mt = c.titulo && !ES.tituloFixo ? montar(c.titulo, { tam: (c.tamanhoTitulo || 88) * S, min: 48 * S, larg: A.w, linhas: 3, alt: 1.1 }) : null;
+  pilha([
+    mt && { h: mt.h, d: (y) => escrever(mt, A.cx, y, { corA: corC, anim: (k, i) => sobe(t, c.ini + 0.05 + i * 0.08) }) },
+    { h: h3, d: (y) => g.drawImage(window.TRES.cena3d(c, t, w3, h3, pal3d(c)), A.cx - w3 / 2, y, w3, h3) },
+    parteTexto(c.txt, t, c.ini + 0.45, { tam: 50, linhas: 3 }),
+  ], 26 * S);
+};
+// cenas 3D de tela inteira (motor\tres.js): texto 3D, túnel de anéis, chuva de formas, partículas, bolhas
+// "quadro" = área útil (fora das safe zones) em fração da tela, para o tres.js enquadrar a câmera
+const quadro3d = () => ({ w: A.w / W, h: A.h / H, cy: A.cy / H });
+for (const tipo of ['texto3d', 'aneis', 'formas', 'particulas', 'bolhas']) {
+  CENAS[tipo] = (c, t) => {
+    g.drawImage(window.TRES[tipo](c, t, W, H, pal3d(c), quadro3d()), 0, 0, W, H);
+    if (c.titulo && tipo !== 'bolhas') { // título opcional por cima (formas e partículas)
+      const m = montar(c.titulo, { tam: (c.tamanhoTitulo || 84) * S, min: 46 * S, larg: A.w, linhas: 3, alt: 1.08 });
+      escrever(m, A.cx, A.y0, { corA: cor(c.cor), anim: (k, i) => sobe(t, c.ini + 0.1 + i * 0.08) });
+    }
+  };
+}
+// vídeo do usuário em tela cheia (cena "video"): o animado.mjs tira os quadros em trabalho\video-quadros\ e a página
+// carrega o quadro de cada instante antes de desenhar (quadroVideo, chamado no window.desenhar)
+const VQ = {};
+async function quadroVideo(c, t) {
+  const q = c.quadros; if (!q?.n) return;
+  let k = Math.floor((t - c.ini) * CFG.fps + 1e-4);
+  if (q.mapa) { // speed ramp: o mapa diz qual quadro do clipe vai em cada quadro do vídeo (entre dois, interpola)
+    const f = Math.max(0, (t - c.ini) * CFG.fps), i = Math.min(q.mapa.length - 2, Math.floor(f));
+    k = Math.round(q.mapa[i] + (q.mapa[i + 1] - q.mapa[i]) * Math.min(1, f - i));
+  }
+  k = Math.max(0, Math.min(q.n - 1, k));
+  const arq = q.dir + '/' + String(k).padStart(6, '0') + '.jpg';
+  if (VQ[c.indice]?.arq === arq) return;
+  const im = new Image(); im.src = '/m/' + encodeURIComponent(arq); await im.decode();
+  VQ[c.indice] = { arq, im };
+}
+CENAS.video = (c, t) => {
+  const v = VQ[c.indice];
+  if (v && c.modo === 'cartao') { // clipe num cartão arredondado sobre o fundo da cena: entra com pulo, torto, e vai chegando perto
+    const im = v.im, tl = t - c.ini, q = pop(t, c.ini + 0.02, 0.5);
+    if (q.a > 0) {
+      const u = clamp(tl / Math.max(1, c.dur)), s = lerp(0.82, 1, clamp(q.s, 0, 1.12)) * (1 + 0.05 * u);
+      const ang = (c.inclinar ?? 0.03) * (1 - 0.6 * easeOut(u)), w = im.width, h = im.height;
+      g.save(); g.globalAlpha *= q.a; g.translate(W / 2 + (c.dx ?? 0) * W, H * (c.y ?? 0.47)); g.rotate(ang); g.scale(s, s);
+      g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 50 * S; g.shadowOffsetY = 18 * S;
+      retArred(-w / 2, -h / 2, w, h, 26 * S); g.fillStyle = '#000'; g.fill(); g.shadowColor = 'transparent';
+      g.save(); retArred(-w / 2, -h / 2, w, h, 26 * S); g.clip(); g.drawImage(im, -w / 2, -h / 2, w, h); g.restore();
+      retArred(-w / 2, -h / 2, w, h, 26 * S); g.lineWidth = 3 * S; g.strokeStyle = 'rgba(255,255,255,0.18)'; g.stroke();
+      g.restore();
+    }
+  } else if (v) {
+    const im = v.im, kb = 1 + (c.zoom ?? 0) * clamp((t - c.ini) / c.dur);
+    const e = Math.max(W / im.width, H / im.height) * kb;
+    g.drawImage(im, W / 2 - im.width * e / 2, H / 2 - im.height * e / 2, im.width * e, im.height * e);
+  }
+  if (c.escurecer) { g.fillStyle = `rgba(0,0,0,${clamp(+c.escurecer)})`; g.fillRect(0, 0, W, H); }
+  const partes = [];
+  const lg = c.logo && IMGS[c.logo];
+  if (lg) {
+    const lw = (c.tamanhoLogo ?? 0.42) * A.w, lh = lw * lg.height / lg.width;
+    partes.push({ h: lh, d: (y) => {
+      const q = pop(t, c.ini + (c.tLogo ?? 0.15), 0.55); if (q.a <= 0) return;
+      g.save(); g.globalAlpha *= q.a; g.translate(A.cx, y + lh / 2); const s = lerp(0.8, 1, clamp(q.s, 0, 1.15)); g.scale(s, s);
+      g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 40 * S; g.shadowOffsetY = 12 * S;
+      retArred(-lw / 2, -lh / 2, lw, lh, lw * 0.1); g.fillStyle = '#000'; g.fill(); g.shadowColor = 'transparent';
+      retArred(-lw / 2, -lh / 2, lw, lh, lw * 0.1); g.clip(); g.drawImage(lg, -lw / 2, -lh / 2, lw, lh); g.restore();
+    } });
+  }
+  if (c.titulo) {
+    const m = montar(c.titulo, { tam: (c.tamanhoTitulo || 110) * S, min: 52 * S, larg: A.w, linhas: 3, alt: 1.08 });
+    const t0 = c.tTitulo ?? c.ini + 0.25;
+    partes.push({ h: m.h, d: (y) => escrever(m, A.cx, y, { cor: '#FFFFFF', corA: cor(c.cor), anim: (k, i) => { const p = pop(t, t0 + i * 0.1, 0.4); return { a: p.a, s: lerp(1.6, 1, clamp(p.s, 0, 1.2)) }; } }) });
+  }
+  if (!partes.length) return;
+  if (c.y == null) return pilha(partes, 44 * S);
+  const gap = 44 * S, h = partes.reduce((s, p) => s + p.h, 0) + gap * (partes.length - 1);
+  let y = A.y0 + A.h * c.y - h / 2;
+  for (const p of partes) { p.d(y); y += p.h + gap; }
+};
+// mundo de blocos (motor\blocos.js): a cena ocupa a tela toda e traz título, placa "DIA N" e falas
+CENAS.blocos = (c, t) => window.BLOCOS.desenhar(g, c, t, W, H, CFG);
+
+// =====================================================================================
+// CENAS DO USUÁRIO (pasta cenas\ da pasta principal; motor\cenas.mjs): cada uma é um módulo com desenhar(api, c, t) e,
+// opcional, preparar(api). A api dá o canvas, a área segura, a paleta e as mesmas funções de texto/animação das cenas do motor.
+// 3D: um WebGLRenderer só para todas (api.webgl / api.desenhar3d), com o three.js do programa (node_modules\three).
+// =====================================================================================
+async function prepararCenasUsuario() {
+  const THREE = CFG.cenasUsuario3d ? await import('three') : null;
+  let gl = null;
+  const webgl = () => {
+    if (!THREE) throw new Error('esta cena usa 3D: marque "usa3d": true no cena.json dela');
+    if (!gl) {
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.setClearColor(0x000000, 0);
+      gl = { renderer, canvas: renderer.domElement };
+    }
+    return gl;
+  };
+  const desenhar3d = (cena3d, camera) => { const { renderer, canvas } = webgl(); renderer.render(cena3d, camera); g.drawImage(canvas, 0, 0, W, H); };
+  for (const id of CFG.cenasUsuario) {
+    const mod = await import(`/cenas-usuario/${id}/cena.js`);
+    if (typeof mod.desenhar !== 'function') throw new Error(`a cena do usuário "${id}" não tem a função desenhar(api, c, t)`);
+    const api = {
+      id, g, W, H, S, A, ES, CFG, THREE, base: `/cenas-usuario/${id}/`,
+      get P() { return P; }, // a paleta pode mudar de cena para cena
+      m: (arq) => '/m/' + encodeURIComponent(arq), img: (arq) => IMGS[arq], webgl, desenhar3d,
+      clamp, lerp, easeOut, easeIn, easeInOut, easeBack, aleat, retArred, montar, escrever, pop, sobe, entra, cor, pilha, icone,
+    };
+    if (typeof mod.preparar === 'function') await mod.preparar(api);
+    CENAS[id] = (c, t) => mod.desenhar(api, c, t);
+  }
+}
+function desenharFundo3d(t, atual) {
+  const f3 = atual && atual.fundo3d !== undefined ? atual.fundo3d : CFG.fundo3d;
+  if (!f3 || !window.TRES) return;
+  const spec = typeof f3 === 'string' ? { tipo: f3 } : f3;
+  g.save(); g.globalAlpha = spec.opacidade ?? 0.6;
+  g.drawImage(window.TRES.fundo3d(spec, t, W, H, pal3d({ cor: spec.cor })), 0, 0, W, H);
+  g.restore();
+}
+
+// ---------- MOTION BLUR e SPEED RAMP
+// quantas amostras misturar neste quadro: nas janelas de movimento (motionBlur do edicao.json) e nos trechos acelerados
+// de uma cena "video" com rampa (uma amostra por quadro do clipe que passa, até 8; obturador inteiro para não pular quadro)
+function amostrasDoQuadro(t) {
+  const mb = CFG.motionBlur;
+  if (mb?.desligado) return { k: 1, obt: 1 };
+  let k = 1, obt = mb?.obturador || 0.5;
+  if (mb?.janelas) for (const [a, b] of mb.janelas) if (t >= a && t < b) { k = mb.amostras; break; }
+  const c = CFG.cenas.find((x) => t >= x.ini && t < x.fim);
+  const mapa = c?.tipo === 'video' && c.quadros?.mapa;
+  if (mapa) {
+    const i = Math.max(0, Math.min(mapa.length - 2, Math.floor((t - c.ini) * CFG.fps))), v = mapa[i + 1] - mapa[i];
+    if (v > 1.4) { k = Math.max(k, Math.min(8, Math.ceil(v))); obt = 1; }
+  }
+  return { k, obt };
+}
+// selo "▶▶ 6x" no canto de cima à esquerda enquanto um trecho "acelerar" passa rápido (entra e sai com fade)
+function seloRampa(t) {
+  const c = CFG.cenas.find((x) => t >= x.ini && t < x.fim);
+  for (const [a, b, v] of c?.quadros?.selos || []) {
+    if (t < a - 0.05 || t > b + 0.2) continue;
+    const al = Math.min(clamp((t - a + 0.05) / 0.18), clamp((b + 0.2 - t) / 0.2));
+    const tam = 46 * S, txt = (String(v).replace('.', ',')) + 'x';
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = al;
+    g.font = `bold ${tam}px "Titulo", ${FC}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    const tri = tam * 0.42, wt = g.measureText(txt).width, pad = tam * 0.42, w = pad * 2 + tri * 2.3 + tam * 0.3 + wt, h = tam * 1.5;
+    const x = A.x0, y = A.y0 + 10 * S, pulso = 1 + 0.04 * Math.sin(t * 9);
+    g.translate(x + w / 2, y + h / 2); g.scale(pulso, pulso); g.translate(-w / 2, -h / 2);
+    retArred(0, 0, w, h, h / 2); g.fillStyle = 'rgba(0,0,0,0.72)'; g.fill();
+    g.lineWidth = 3 * S; g.strokeStyle = alfa(P.acento, 0.9); g.stroke();
+    g.fillStyle = P.acento;
+    for (let j = 0; j < 2; j++) { const x0 = pad + j * tri * 1.15; g.beginPath(); g.moveTo(x0, h / 2 - tri * 0.8); g.lineTo(x0 + tri * 1.15, h / 2); g.lineTo(x0, h / 2 + tri * 0.8); g.closePath(); g.fill(); }
+    g.fillStyle = '#FFFFFF'; g.fillText(txt, pad + tri * 2.3 + tam * 0.3, h / 2 + tam * 0.04);
+    g.restore();
+  }
+}
+let ACC = null, ACCG = null;
+
+// ---------- API usada pelo animado.mjs
+window.desenhar = async (n, rotulo = null) => {
+  const t = n / CFG.fps, { k, obt } = amostrasDoQuadro(t);
+  if (k <= 1) await desenharQuadro(t);
+  else { // média de k amostras dentro do tempo do quadro (obturador): o movimento rápido sai borrado como numa câmera
+    if (!ACC) { ACC = document.createElement('canvas'); ACC.width = W; ACC.height = H; ACCG = ACC.getContext('2d'); }
+    for (let i = 0; i < k; i++) {
+      await desenharQuadro(t + (i / k) * obt / CFG.fps);
+      ACCG.globalAlpha = 1 / (i + 1); ACCG.drawImage(cv, 0, 0);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0; g.shadowColor = 'transparent'; g.drawImage(ACC, 0, 0);
+  }
+  seloRampa(t);
+  if (rotulo) { // prévia: número da cena e tempo
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+    g.font = `bold ${44 * S}px ${FC}`; g.textAlign = 'left'; g.textBaseline = 'top';
+    const w = g.measureText(rotulo).width + 40 * S;
+    g.fillStyle = 'rgba(0,0,0,0.75)'; g.fillRect(0, 0, w, 72 * S); g.fillStyle = '#FFE500'; g.fillText(rotulo, 20 * S, 14 * S);
+  }
+  return cv.toDataURL('image/jpeg', 0.93);
+};
+async function desenharQuadro(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0; g.shadowColor = 'transparent';
+  let atual = null;
+  for (const c of CFG.cenas) if (t >= c.ini && t < c.fim) atual = c;
+  P = atual?.alt && CFG.paletaAlt ? CFG.paletaAlt : CFG.paleta; // Pixel Pop / Tipografia 3D: fundo que alterna
+  if (window.MOTION?.paleta[ES.fundo]) P = window.MOTION.paleta[ES.fundo](atual, P); // Showreel: cor chapada por cena
+  if (atual?.fundo === 'branco') P = paletaBranca(P);
+  fundo(t, atual);
+  desenharFundo3d(t, atual);
+  // rebobinar: antes da troca, a cena volta para trás (2,2x) com cara de fita (o efeito vem em transicoes)
+  let tc = t;
+  const prox = atual && CFG.cenas[atual.indice + 1];
+  if (prox?.transicao === 'rebobinar' && t > prox.ini - REBOBINAR) tc = Math.max(atual.ini + 0.05, prox.ini - REBOBINAR - (t - (prox.ini - REBOBINAR)) * 2.2);
+  if (atual?.tipo === 'video') await quadroVideo(atual, tc);
+  const a = atual ? desenharCena(atual, tc) : 0;
+  const limpa = CFG.foto && !CFG.foto.textos; // foto da thumbnail: sem selo, transição, fala e moldura por cima
+  if (!limpa) cabecalho(t, atual, a);
+  apresentador(t, atual);
+  if (!limpa) {
+    transicoes(t);
+    window.MOTION?.falaCaixa?.(t); // fala narrada na caixa (estilo marketing), por cima das trocas de cena
+    window.MOTION?.hud(t, atual);
+  }
+  // flash do final (e de cenas com "flash": true)
+  for (const c of CFG.cenas) if ((c.tipo === 'final' || c.flash) && t >= c.ini && t < c.ini + 0.35) {
+    g.fillStyle = `rgba(255,255,255,${0.75 * (1 - (t - c.ini) / 0.35)})`; g.fillRect(0, 0, W, H);
+  }
+}
+
+(async () => {
+  CFG = await (await fetch('/cfg.json')).json();
+  W = CFG.W; H = CFG.H; S = CFG.S; P = CFG.paleta; ES = CFG.estilo || {}; cv.width = W; cv.height = H;
+  // Kit Premium (só quando instalado): transições e fundos dos estilos + cenas de motion design (o animado.mjs avisa o que tem)
+  const script = (src) => new Promise((ok, erro) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => erro(new Error('não carregou ' + src)); document.head.appendChild(s); });
+  if (CFG.kit?.premium) await script('/animado-premium.js');
+  if (CFG.kit?.motion) await script('/cenas-motion.js');
+  const a = CFG.area; A = { ...a, w: a.x1 - a.x0, h: a.y1 - a.y0, cx: (a.x0 + a.x1) / 2, cy: (a.y0 + a.y1) / 2 };
+  const ft = new FontFace('Titulo', `url(/fontes/${encodeURIComponent(CFG.fonteTitulo)})`);
+  document.fonts.add(await ft.load());
+  if (ES.fonteTexto) document.fonts.add(await new FontFace('Texto', `url(/fontes/${encodeURIComponent(ES.fonteTexto)})`).load());
+  for (const [familia, arq] of Object.entries(CFG.fontesExtras || {})) document.fonts.add(await new FontFace(familia, `url(/fontes/${encodeURIComponent(arq)})`).load());
+  await document.fonts.load(`bold 40px ${FC}`);
+  await Promise.all(CFG.imagens.map(async (arq) => {
+    const im = new Image(); im.src = '/m/' + encodeURIComponent(arq);
+    await im.decode(); IMGS[arq] = im;
+  }));
+  if (CFG.tem3d) { // three.js só entra quando o vídeo usa 3D
+    window.TRES = await import('/tres.js');
+    await window.TRES.preparar({ imgs: IMGS, modelos: CFG.modelos3d || [], fontes3d: CFG.fontes3d || [] });
+  }
+  if (CFG.temBlocos) { // mundo de blocos (motor\blocos.js): só entra quando o vídeo usa
+    window.BLOCOS = await import('/blocos.js');
+    await window.BLOCOS.preparar(CFG);
+  }
+  if (CFG.cenasUsuario?.length) await prepararCenasUsuario();
+  window.PRONTO = true;
+})().catch((e) => { window.ERRO = String(e?.message || e); });
+</script>
+</body>
+</html>

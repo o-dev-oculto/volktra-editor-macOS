@@ -1,0 +1,45 @@
+{
+ "tipo": "animado",
+ "orientacao": "vertical",
+ "selo": "IMPOSTO DE RENDA",
+ "progresso": true,
+ "cenas": [
+  { "tipo": "titulo", "selo": "ENTENDA EM 1 MINUTO", "txt": "COMO FUNCIONA O|*IMPOSTO DE RENDA*", "icone": "imposto" },
+  { "tipo": "texto", "icone": "dinheiro", "txt": "Todo mês, uma parte do seu salário vai para o *governo*", "sub": "isso é o Imposto de Renda retido na fonte" },
+  { "tipo": "numero", "antes": "em 2026, quem ganha até", "valor": 5000, "prefixo": "R$ ", "txt": "por mês fica *ISENTO*", "cor": "verde" },
+  { "tipo": "grafico", "titulo": "QUANTO MAIS GANHA,|MAIOR A ALÍQUOTA", "sufixo": "%", "casas": 1, "destaque": 4, "itens": [
+    { "rotulo": "Faixa 1", "valor": 0, "txt": "ISENTO" },
+    { "rotulo": "Faixa 2", "valor": 7.5 },
+    { "rotulo": "Faixa 3", "valor": 15 },
+    { "rotulo": "Faixa 4", "valor": 22.5 },
+    { "rotulo": "Faixa 5 (maior)", "valor": 27.5 }
+  ] },
+  { "tipo": "numero", "valor": 27.5, "sufixo": "%", "casas": 1, "txt": "é a *alíquota máxima*", "cor": "acento" },
+  { "tipo": "lista", "titulo": "O QUE PODE|DIMINUIR O IMPOSTO", "itens": [
+    { "txt": "Gastos com *saúde*", "icone": "saude" },
+    { "txt": "Gastos com *educação*", "icone": "educacao" },
+    { "txt": "*Dependentes*", "icone": "familia" },
+    { "txt": "Previdência *oficial*", "icone": "banco" }
+  ] },
+  { "tipo": "comparacao", "titulo": "QUAL DECLARAÇÃO|ESCOLHER?", "vencedor": "b",
+    "a": { "titulo": "SIMPLIFICADA", "icone": "documento", "itens": ["Desconto padrão de 20%", "Mais fácil", "Ignora seus gastos"], "marcador": "ponto" },
+    "b": { "titulo": "COMPLETA", "icone": "calculadora", "itens": ["Usa seus gastos reais", "Mais trabalho", "Pode dar mais restituição"], "marcador": "check" } },
+  { "tipo": "passos", "titulo": "COMO DECLARAR", "itens": [
+    { "titulo": "Junte os informes", "txt": "do banco e da empresa" },
+    { "titulo": "Baixe o programa", "txt": "ou use o app da Receita" },
+    { "titulo": "Preencha e confira", "txt": "a pré-preenchida ajuda muito" },
+    { "titulo": "Envie no prazo", "txt": "e guarde o recibo" }
+  ] },
+  { "tipo": "cards", "titulo": "FIQUE DE OLHO", "itens": [
+    { "icone": "calendario", "titulo": "PRAZO", "txt": "Perdeu? Paga *multa*" },
+    { "icone": "lupa", "titulo": "MALHA FINA", "txt": "Dados que não batem" },
+    { "icone": "moeda", "titulo": "RESTITUIÇÃO", "txt": "Pagou a mais? *Volta*" },
+    { "icone": "celular", "titulo": "APP", "txt": "Dá para fazer no *celular*" }
+  ] },
+  { "tipo": "tabela", "titulo": "EXEMPLO", "colunas": ["SALÁRIO", "SITUAÇÃO"], "linhas": [["R$ 3.000", "Isento"], ["R$ 5.000", "Isento"], ["R$ 6.500", "Desconto parcial"], ["R$ 10.000", "Tabela normal"]], "destaque": 1 },
+  { "tipo": "imagem", "arquivo": "materiais/card-exemplo.svg", "txt": "Você pode mandar *seus cards*" },
+  { "tipo": "alerta", "titulo": "ATENÇÃO", "txt": "Confira sempre os valores do *ano* no site da Receita" },
+  { "tipo": "pergunta", "txt": "VOCÊ JÁ FEZ A SUA DECLARAÇÃO?", "opcoes": ["Sim, já fiz", "Ainda não", "Nem sei se preciso"] },
+  { "tipo": "final", "txt": "SEGUE PRA|MAIS DICAS!", "sub": "e manda pra quem precisa ver", "icone": "👉" }
+ ]
+}

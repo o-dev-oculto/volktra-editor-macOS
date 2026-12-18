@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>VolktraEditor — tutorial</title>
+<style>
+  @font-face { font-family: Volk; src: url(/fontes/ariblk.ttf); }
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// =====================================================================================
+// VolktraEditor — quadro a quadro do vídeo TUTORIAL (aberto pelo motor\tutorial.mjs)
+// Coordenadas de câmera/setas/cliques/destaques: em pixels da gravação de tela
+// (trabalho\tela.mp4: 1920x1080 se for horizontal, 1080x1920 se for vertical).
+// Saída: 1080x1920 (vertical, padrão) ou 1920x1080 (cfg.orientacao = "horizontal", YouTube longo).
+// =====================================================================================
+let W = 1080, H = 1920;
+const VERDE = '#22F23C';
+const cv = document.getElementById('c');
+const g = cv.getContext('2d');
+let CFG;
+// posições de cada orientação (cabeçalho em cima, janela com a gravação no meio, legenda embaixo)
+const LAYOUTS = {
+  vertical: {
+    seloY: 292, seloTam: 30, passoSeloTam: 32, tituloY: 378, tituloCy: 390, tituloLarg: 980, tituloTam: [86, 48],
+    passoY: 382, passoTam: [64, 40], CAIXA_W: 1000, CAIXA_H: 820, CY: 930,
+    brilho1: [250, 760], brilho2: [1750, 820], desliza: 220,
+  },
+  horizontal: {
+    seloY: 62, seloTam: 24, passoSeloTam: 26, tituloY: 130, tituloCy: 140, tituloLarg: 1700, tituloTam: [56, 36],
+    passoY: 132, passoTam: [52, 34], CAIXA_W: 1640, CAIXA_H: 640, CY: 593,
+    brilho1: [110, 900], brilho2: [1000, 900], desliza: 320,
+  },
+};
+let L = LAYOUTS.vertical;
+
+// ---------- utilidades
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, p) => a + (b - a) * p;
+const suave = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const easeInOut = (u) => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+const easeOut = (u) => 1 - Math.pow(1 - u, 3);
+const easeBack = (u) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
+function retArred(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+// quebra o texto em até "maxLinhas" linhas, diminuindo a fonte até caber
+function caber(txt, larg, tamMax, tamMin, maxLinhas) {
+  const partes = String(txt).split('|');
+  for (let tam = tamMax; tam >= tamMin; tam -= 2) {
+    g.font = `${tam}px Volk`;
+    const linhas = [];
+    for (const parte of partes) {
+      let atual = '';
+      for (const p of parte.trim().split(/\s+/)) {
+        const teste = atual ? atual + ' ' + p : p;
+        if (g.measureText(teste).width > larg && atual) { linhas.push(atual); atual = p; } else atual = teste;
+      }
+      if (atual) linhas.push(atual);
+    }
+    if (linhas.length <= maxLinhas && linhas.every((l) => g.measureText(l).width <= larg)) return { tam, linhas };
+    if (tam - 2 < tamMin) return { tam, linhas: linhas.slice(0, maxLinhas) };
+  }
+}
+function textoContorno(txt, x, y, cor, contorno = 10) {
+  g.lineJoin = 'round'; g.lineWidth = contorno; g.strokeStyle = '#000'; g.strokeText(txt, x, y);
+  g.fillStyle = cor; g.fillText(txt, x, y);
+}
+
+// ---------- quadros da gravação (com pré-carregamento)
+const cache = new Map();
+const pad6 = (n) => String(n).padStart(6, '0');
+function pedir(i) {
+  if (!cache.has(i)) cache.set(i, fetch(`/quadros/${pad6(i)}.jpg`).then((r) => r.blob()).then((b) => createImageBitmap(b)));
+  return cache.get(i);
+}
+
+// ---------- câmera: { t, zoom, x, y, dur }  (zoom 1 = tela inteira; x,y = centro em px da gravação)
+function camera(t) {
+  let z = 1, x = CFG.TW / 2, y = CFG.TH / 2;
+  for (const k of CFG.camera) {
+    if (t < k.t) break;
+    const p = easeInOut(clamp((t - k.t) / (k.dur ?? 0.7), 0, 1));
+    const zAlvo = k.zoom ?? z;
+    z = Math.exp(lerp(Math.log(z), Math.log(zAlvo), p));
+    x = lerp(x, k.x ?? x, p); y = lerp(y, k.y ?? y, p);
+  }
+  return { z, x, y };
+}
+
+// ---------- layout da janela (muda de tamanho com o zoom)
+const BARRA = 46;
+function janela(t) {
+  const { CAIXA_W, CAIXA_H, CY } = L;
+  const { z, x, y } = camera(t);
+  const s1 = Math.min(CAIXA_W / CFG.TW, CAIXA_H / CFG.TH);
+  const vw1 = CFG.TW * s1, vh1 = CFG.TH * s1;
+  const k = suave(1, 1.6, z);
+  const s = s1 * z;
+  const vw = Math.min(lerp(vw1, CAIXA_W, k), CFG.TW * s);
+  const vh = Math.min(lerp(vh1, CAIXA_H, k), CFG.TH * s);
+  const sw = vw / s, sh = vh / s;
+  const cx = clamp(x, sw / 2, CFG.TW - sw / 2), cy = clamp(y, sh / 2, CFG.TH - sh / 2);
+  const altura = vh + BARRA;
+  const wx = W / 2 - vw / 2, wy = CY - altura / 2;
+  const vx = wx, vy = wy + BARRA;
+  const mapa = (px, py) => [vx + (px - (cx - sw / 2)) * s, vy + (py - (cy - sh / 2)) * s];
+  return { s, vw, vh, sw, sh, cx, cy, wx, wy, vx, vy, altura, mapa };
+}
+
+// ---------- fundo
+function fundo(t) {
+  g.fillStyle = '#050605'; g.fillRect(0, 0, W, H);
+  const [b1y, b1r] = L.brilho1, [b2y, b2r] = L.brilho2;
+  const r1 = g.createRadialGradient(W / 2, b1y, 0, W / 2, b1y, b1r);
+  r1.addColorStop(0, 'rgba(34,242,60,0.17)'); r1.addColorStop(1, 'rgba(34,242,60,0)');
+  g.fillStyle = r1; g.fillRect(0, 0, W, H);
+  const r2 = g.createRadialGradient(W / 2, b2y, 0, W / 2, b2y, b2r);
+  r2.addColorStop(0, 'rgba(34,242,60,0.10)'); r2.addColorStop(1, 'rgba(34,242,60,0)');
+  g.fillStyle = r2; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(34,242,60,0.055)'; g.lineWidth = 2;
+  const desl = (t * 14) % 72;
+  g.beginPath();
+  for (let x = 0; x <= W; x += 72) { g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); }
+  for (let y = -72 + desl; y <= H; y += 72) { g.moveTo(0, y); g.lineTo(W, y); }
+  g.stroke();
+}
+
+// ---------- cabeçalho: título no começo, depois "PASSO N" + texto do passo
+function pilula(txt, x, y, tam, cheia) {
+  g.font = `${tam}px Volk`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lw = g.measureText(txt).width + tam * 1.3, lh = tam * 1.55;
+  retArred(x - lw / 2, y - lh / 2, lw, lh, lh / 2);
+  if (cheia) { g.fillStyle = VERDE; g.fill(); g.fillStyle = '#000'; }
+  else { g.fillStyle = 'rgba(34,242,60,0.10)'; g.fill(); g.lineWidth = 3; g.strokeStyle = VERDE; g.stroke(); g.fillStyle = VERDE; }
+  g.fillText(txt, x, y + tam * 0.04);
+}
+function cabecalho(t) {
+  const passos = CFG.passos;
+  let k = -1; for (let i = 0; i < passos.length; i++) if (t >= passos[i].t) k = i;
+  const MX = W / 2;
+  const desenhaTitulo = (alfa, dx, esc) => {
+    g.save(); g.globalAlpha = alfa; g.translate(MX + dx, L.tituloCy); g.scale(esc, esc); g.translate(-MX, -L.tituloCy);
+    pilula(CFG.selo || 'TUTORIAL', MX, L.seloY, L.seloTam, false);
+    const { tam, linhas } = caber(CFG.titulo || '', L.tituloLarg, L.tituloTam[0], L.tituloTam[1], 2);
+    g.font = `${tam}px Volk`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    linhas.forEach((l, i) => textoContorno(l, MX, L.tituloY + i * tam * 1.05 + (linhas.length === 1 ? tam * 0.5 : 0), i === linhas.length - 1 && linhas.length > 1 ? VERDE : '#fff', 9));
+    g.restore();
+  };
+  const desenhaPasso = (i, alfa, dx) => {
+    g.save(); g.globalAlpha = alfa; g.translate(dx, 0);
+    pilula(`PASSO ${i + 1}${passos.length > 1 ? ' DE ' + passos.length : ''}`, MX, L.seloY, L.passoSeloTam, true);
+    const { tam, linhas } = caber(passos[i].txt, L.tituloLarg, L.passoTam[0], L.passoTam[1], 2);
+    g.font = `${tam}px Volk`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    linhas.forEach((l, j) => textoContorno(l, MX, L.passoY + j * tam * 1.08 + (linhas.length === 1 ? tam * 0.45 : 0), '#fff', 9));
+    g.restore();
+  };
+  if (k < 0) {
+    const u = clamp(t / 0.45, 0, 1);
+    desenhaTitulo(clamp(t / 0.15, 0, 1), 0, lerp(0.6, 1, easeBack(u)));
+    return;
+  }
+  // o anterior sai rápido pela esquerda; depois o novo entra pela direita
+  const dt = t - passos[k].t;
+  const sai = easeOut(clamp(dt / 0.2, 0, 1)), entra = easeOut(clamp((dt - 0.12) / 0.35, 0, 1));
+  const D = L.desliza;
+  if (sai < 1) { if (k === 0) desenhaTitulo(1 - sai, -D * sai, 1); else desenhaPasso(k - 1, 1 - sai, -D * sai); }
+  if (entra > 0) desenhaPasso(k, entra, D * (1 - entra));
+}
+
+// ---------- janela com a gravação
+function desenharJanela(t, img, J) {
+  const ent = easeBack(clamp(t / 0.5, 0, 1)); // entrada no começo
+  g.save();
+  g.translate(W / 2, L.CY); g.scale(lerp(0.85, 1, ent), lerp(0.85, 1, ent)); g.translate(-W / 2, -L.CY);
+  g.globalAlpha = clamp(t / 0.2, 0, 1);
+
+  // moldura com brilho verde
+  g.save();
+  g.shadowColor = 'rgba(34,242,60,0.45)'; g.shadowBlur = 50;
+  retArred(J.wx - 3, J.wy - 3, J.vw + 6, J.altura + 6, 26); g.fillStyle = '#0f120f'; g.fill();
+  g.restore();
+  retArred(J.wx - 3, J.wy - 3, J.vw + 6, J.altura + 6, 26); g.lineWidth = 3; g.strokeStyle = 'rgba(34,242,60,0.85)'; g.stroke();
+  // barra da janela
+  [['#ff5f57', 0], ['#febc2e', 1], ['#28c840', 2]].forEach(([c, i]) => { g.beginPath(); g.arc(J.wx + 28 + i * 26, J.wy + BARRA / 2, 8, 0, 7); g.fillStyle = c; g.fill(); });
+  if (CFG.barra) {
+    g.font = '22px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#8b958c';
+    g.fillText(CFG.barra, J.wx + J.vw / 2, J.wy + BARRA / 2 + 1);
+  }
+  // conteúdo (recortado na janela)
+  g.save();
+  retArred(J.vx, J.vy, J.vw, J.vh, 0); g.save(); g.beginPath();
+  g.moveTo(J.vx, J.vy); g.lineTo(J.vx + J.vw, J.vy); g.lineTo(J.vx + J.vw, J.vy + J.vh - 22); g.arcTo(J.vx + J.vw, J.vy + J.vh, J.vx + J.vw - 22, J.vy + J.vh, 22);
+  g.lineTo(J.vx + 22, J.vy + J.vh); g.arcTo(J.vx, J.vy + J.vh, J.vx, J.vy + J.vh - 22, 22); g.closePath(); g.clip();
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(img, J.cx - J.sw / 2, J.cy - J.sh / 2, J.sw, J.sh, J.vx, J.vy, J.vw, J.vh);
+  for (const b of CFG.borrar) borrar(t, b, img, J);
+  for (const d of CFG.destaques) destaque(t, d, J);
+  g.restore(); g.restore();
+
+  for (const c of CFG.cliques) clique(t, c, J);
+  for (const s of CFG.setas) seta(t, s, J);
+  g.restore();
+}
+
+// borrar: pixeliza uma área (e-mail, senha, dado pessoal). Sem "t"/"ate" = o vídeo todo.
+const mini = document.createElement('canvas'), gm = mini.getContext('2d');
+function borrar(t, b, img, J) {
+  if (b.t !== undefined && t < b.t) return;
+  if (b.ate !== undefined && t > b.ate) return;
+  const bloco = b.bloco ?? 14; // tamanho do "quadradinho" em px da tela original
+  mini.width = Math.max(1, Math.ceil(b.w / bloco)); mini.height = Math.max(1, Math.ceil(b.h / bloco));
+  gm.imageSmoothingEnabled = true;
+  gm.drawImage(img, b.x, b.y, b.w, b.h, 0, 0, mini.width, mini.height);
+  const [x1, y1] = J.mapa(b.x, b.y), [x2, y2] = J.mapa(b.x + b.w, b.y + b.h);
+  g.save(); g.imageSmoothingEnabled = false;
+  g.drawImage(mini, 0, 0, mini.width, mini.height, x1, y1, x2 - x1, y2 - y1);
+  g.restore();
+}
+
+// destaque: escurece o resto da janela e contorna a área em verde
+function destaque(t, d, J) {
+  const ate = d.ate ?? d.t + 2;
+  if (t < d.t || t > ate + 0.3) return;
+  const a = Math.min(clamp((t - d.t) / 0.25, 0, 1), clamp((ate + 0.3 - t) / 0.3, 0, 1));
+  const [x1, y1] = J.mapa(d.x, d.y), [x2, y2] = J.mapa(d.x + d.w, d.y + d.h);
+  const p = 12 + 3 * Math.sin((t - d.t) * 6);
+  g.save();
+  g.beginPath(); g.rect(J.vx, J.vy, J.vw, J.vh);
+  const r = 16, x = x1 - p, y = y1 - p, w = x2 - x1 + 2 * p, h = y2 - y1 + 2 * p;
+  g.moveTo(x + r, y); g.arcTo(x, y, x, y + h, r); g.arcTo(x, y + h, x + w, y + h, r); g.arcTo(x + w, y + h, x + w, y, r); g.arcTo(x + w, y, x, y, r); g.closePath();
+  g.fillStyle = `rgba(0,0,0,${0.6 * a})`; g.fill('evenodd');
+  retArred(x, y, w, h, r); g.lineWidth = 6; g.strokeStyle = VERDE; g.globalAlpha = a;
+  g.shadowColor = VERDE; g.shadowBlur = 24; g.stroke();
+  g.restore();
+}
+
+// clique: anéis que se expandem
+function clique(t, c, J) {
+  const u = (t - c.t) / 0.7;
+  if (u < 0 || u > 1.2) return;
+  const [x, y] = J.mapa(c.x, c.y);
+  g.save();
+  for (const atraso of [0, 0.18]) {
+    const v = clamp((u - atraso) / (1 - atraso), 0, 1);
+    if (v <= 0 || v >= 1) continue;
+    g.beginPath(); g.arc(x, y, 18 + 80 * easeOut(v), 0, 7);
+    g.lineWidth = 7 * (1 - v) + 1; g.strokeStyle = `rgba(34,242,60,${1 - v})`; g.stroke();
+  }
+  const a = clamp(1 - u, 0, 1);
+  g.beginPath(); g.arc(x, y, 20 * (0.6 + 0.4 * easeBack(clamp(u * 4, 0, 1))), 0, 7);
+  g.fillStyle = `rgba(34,242,60,${0.45 * a})`; g.fill();
+  g.lineWidth = 4; g.strokeStyle = `rgba(255,255,255,${0.9 * a})`; g.stroke();
+  g.restore();
+}
+
+// seta: { t, ate, x, y, de: "baixo"|"cima"|"esquerda"|"direita", txt }
+function seta(t, s, J) {
+  const ate = s.ate ?? s.t + 2;
+  if (t < s.t || t > ate + 0.2) return;
+  const [px, py] = J.mapa(s.x, s.y);
+  const de = s.de || (py < L.CY ? 'baixo' : 'cima');
+  const d = { baixo: [0, -1], cima: [0, 1], esquerda: [1, 0], direita: [-1, 0] }[de];
+  const ent = clamp((t - s.t) / 0.32, 0, 1), sai = clamp((ate + 0.2 - t) / 0.2, 0, 1);
+  const esc = easeBack(ent) * sai;
+  const bob = Math.sin((t - s.t) * 7) * 10;
+  const tx = px - d[0] * (16 + bob), ty = py - d[1] * (16 + bob);
+  g.save();
+  g.translate(tx, ty); g.rotate(Math.atan2(d[1], d[0])); g.scale(esc, esc);
+  g.beginPath();
+  g.moveTo(0, 0); g.lineTo(-64, -46); g.lineTo(-64, -18); g.lineTo(-160, -18); g.lineTo(-160, 18); g.lineTo(-64, 18); g.lineTo(-64, 46); g.closePath();
+  g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 18; g.shadowOffsetY = 6;
+  g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = '#000'; g.stroke();
+  g.shadowColor = 'transparent'; g.fillStyle = VERDE; g.fill();
+  g.restore();
+  if (s.txt) {
+    g.save(); g.globalAlpha = sai * ent;
+    const { tam, linhas } = caber(s.txt, 700, 50, 30, 2);
+    g.font = `${tam}px Volk`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const larg = Math.max(...linhas.map((l) => g.measureText(l).width));
+    let lx = tx - d[0] * (160 + 30 + larg / 2 * Math.abs(d[0])) , ly = ty - d[1] * (160 + 26 + tam * linhas.length / 2 * Math.abs(d[1]));
+    lx = clamp(lx, 60 + larg / 2, W - 60 - larg / 2);
+    linhas.forEach((l, i) => textoContorno(l, lx, ly + (i - (linhas.length - 1) / 2) * tam * 1.05, '#fff', 11));
+    g.restore();
+  }
+}
+
+// ---------- API usada pelo tutorial.mjs
+window.desenhar = async (n) => {
+  const t = n / CFG.fps;
+  const i = Math.min(n, CFG.nTela - 1);
+  const img = await pedir(i);
+  for (let j = 1; j <= 4; j++) if (i + j < CFG.nTela) pedir(i + j);
+  for (const k of cache.keys()) if (k < i - 1) { cache.get(k).then((b) => b.close()); cache.delete(k); }
+  const J = janela(t);
+  fundo(t);
+  cabecalho(t);
+  desenharJanela(t, img, J);
+  return cv.toDataURL('image/jpeg', 0.93);
+};
+
+(async () => {
+  CFG = await (await fetch('/cfg.json')).json();
+  if (CFG.orientacao === 'horizontal') { L = LAYOUTS.horizontal; W = 1920; H = 1080; }
+  cv.width = W; cv.height = H;
+  for (const k of ['camera', 'setas', 'cliques', 'destaques', 'passos', 'borrar']) CFG[k] = (CFG[k] || []).slice().sort((a, b) => a.t - b.t);
+  await document.fonts.load('80px Volk');
+  window.PRONTO = true;
+})();
+</script>
+</body>
+</html>

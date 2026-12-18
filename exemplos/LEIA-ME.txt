@@ -1,0 +1,23 @@
+EXEMPLOS DO VOLKTRAEDITOR
+=========================
+
+Cada pasta e um modelo pronto de "edicao.json" (o arquivo com os ajustes de um video).
+O Claude copia daqui quando monta um video novo. Nao apague estas pastas.
+
+VIDEOS ANIMADOS (feitos do zero, sem gravar nada)
+  De dois cliques no "Gerar exemplo ....command" de dentro da pasta para gerar o video de exemplo.
+  animado               explicativo (cards, listas, numeros, graficos, tabelas...)
+
+  Os outros estilos (3D, cinetico, Pixel Pop, noticia, neon, quiz, marketing 3D...) vem prontos no
+  Kit Premium (pasta premium/exemplos). Sem o kit, crie os seus pelo menu "Importar biblioteca".
+
+MODELOS QUE PRECISAM DO SEU VIDEO (so o edicao.json)
+  somente-video     a fala ja esta no video (legenda, textos que pulam, zoom, efeitos)
+  video-narracao    video + narracao gravada por voce, com musica de fundo
+  tutorial          gravacao de tela virando tutorial (passos, zoom, setas, cliques)
+  cortes            video longo (live, podcast, aula) virando varios videos curtos 9:16
+
+POSTS EM IMAGEM
+  carrossel         carrossel/post para Instagram (feed 4:5 ou stories 9:16), slides feitos por codigo
+
+Seus videos ficam na pasta "projetos", nao aqui.

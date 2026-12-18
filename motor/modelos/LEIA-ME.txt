@@ -1,0 +1,11 @@
+voz-std.rnnn
+  Modelo de redução de ruído RNNoise (filtro "arnndn" do ffmpeg), roda 100% local, sem internet.
+  Origem: https://github.com/richardpl/arnndn-models (arquivo std.rnnn), baixado em 10/11/2026.
+  RNNoise (Xiph.Org / Jean-Marc Valin) — licença BSD, uso livre.
+  Usado pelo motor\voz.mjs nas limpezas "média" e "forte". Se este arquivo sumir, o motor usa a limpeza "leve".
+
+rosto-rfb640.onnx
+  Detector de rosto UltraFace (versão RFB-640, entrada 640x480), roda 100% local no onnxruntime-node, sem internet.
+  Origem: https://github.com/onnx/models (validated/vision/body_analysis/ultraface), modelo original de
+  github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB — licença MIT (licencas\ultraface-MIT.txt).
+  Usado pelo motor\rosto.mjs (cortes: o 9:16 segue o rosto de quem fala). Se este arquivo sumir, o corte fica com o focoX fixo.
