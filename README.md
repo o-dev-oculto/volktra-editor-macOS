@@ -441,8 +441,8 @@ trechos da legenda em que ficou com dúvida.
 ### Opção 2 — pelo Git (Terminal)
 
 ```bash
-git clone https://github.com/o-dev-oculto/volktra-editor-mac.git
-cd volktra-editor-mac
+git clone https://github.com/o-dev-oculto/volktra-editor-macOS.git
+cd volktra-editor-macOS
 ./"Instalar VolktraEditor.command"
 ```
 
@@ -569,18 +569,33 @@ Prévias reais, geradas pelo motor (cada estilo também sai deitado, em 16:9):
 
 ### Como instalar o Kit Premium
 
-Quem compra recebe o arquivo **`VolktraEditor-Kit-Premium-<versão>.zip`**. Dentro dele vêm:
+Quem compra recebe o arquivo do kit para Mac: **`VolktraEditor-Kit-Premium-<versão>-Mac.zip`** (o kit sem "-Mac" no nome é o do
+Windows). Dentro dele vêm:
 
 ```
-VolktraEditor-Kit-Premium-1.1.1\
-├─ Instalar Kit Premium.bat
+VolktraEditor-Kit-Premium-1.1.1-Mac/
+├─ Instalar Kit Premium.command
 ├─ LEIA-ME do Kit Premium.txt
-└─ premium\                  ← é ESTA pasta que vai para dentro do VolktraEditor
+└─ premium/                  ← é ESTA pasta que vai para dentro do VolktraEditor
 ```
 
-> No Mac, o "Instalar Kit Premium" automático ainda não existe (o do .zip é para Windows). Use o jeito abaixo: é só copiar uma pasta.
+**Jeito fácil (recomendado)**
 
-**Como instalar no Mac (arrastar a pasta)**
+1. Dê dois cliques no `.zip` para extrair.
+2. Dê **dois cliques em `Instalar Kit Premium.command`**. Na primeira vez o Mac pode dizer que o arquivo "não pode ser aberto":
+   botão direito > **Abrir** > Abrir (no macOS 15 ou mais novo: Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**).
+   Outro jeito: no Terminal, `bash ` + arraste o arquivo para a janela + Enter.
+3. Ele procura o VolktraEditor no seu Mac (a pasta acima do kit, o atalho `VolktraEditor.app` da Mesa e as pastas
+   comuns) e pergunta se é ali que vai o kit (achou mais de um: você escolhe qual).
+   - **Ainda não tem o VolktraEditor?** Ele oferece baixar do GitHub (`github.com/o-dev-oculto/volktra-editor-macOS`, com o git se você
+     tiver; senão, o `.tar.gz`) e roda o `Instalar VolktraEditor.command` antes de instalar o kit.
+   - **Baixou o VolktraEditor mas nunca rodou o instalador dele?** O instalador do kit percebe e roda o do programa primeiro.
+   - **Achou só o VolktraEditor de outro sistema** (a pasta do Windows, com os `.bat`)? Ele avisa: no Mac o kit vai na versão para Mac.
+4. Abra o VolktraEditor pelo `VolktraEditor` da Mesa (se já estava aberto, feche e abra de novo). Pronto: os estilos,
+   transições, músicas, efeitos, temas de legenda, fontes e modelos do kit já aparecem nos menus. Os exemplos de cada estilo têm o
+   atalho `premium/exemplos/animado-<estilo>/Gerar exemplo animado-<estilo>.command`.
+
+**Jeito manual (arrastar a pasta)**
 
 1. Extraia o `.zip`.
 2. Abra a pasta extraída e **copie a pasta `premium`** (a de dentro, não a pasta `VolktraEditor-Kit-Premium-…` inteira)

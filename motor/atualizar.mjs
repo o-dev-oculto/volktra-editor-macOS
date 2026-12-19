@@ -45,7 +45,7 @@ export { PASTA_APP }; // Mac: ~/Library/Application Support/VolktraEditor (motor
 export const PASTA_ATU = path.join(PASTA_APP, 'atualizacao');
 // de onde vem a versão nova: o repositório do GitHub (VOLKTRA_REPO_ATUALIZACAO troca, VOLKTRA_GIT_ATUALIZACAO troca o endereço do git: testes)
 // VERSÃO MAC: busca no repositório do Mac (TROCAR pelo endereço certo quando o repositório for criado no GitHub)
-export const REPO = process.env.VOLKTRA_REPO_ATUALIZACAO || 'o-dev-oculto/volktra-editor-mac';
+export const REPO = process.env.VOLKTRA_REPO_ATUALIZACAO || 'o-dev-oculto/volktra-editor-macOS';
 const RAMO = 'main';
 const URL_GIT = process.env.VOLKTRA_GIT_ATUALIZACAO || `https://github.com/${REPO}.git`;
 const REF_GIT = 'refs/volktra/atualizacao'; // onde o fetch guarda o main do GitHub quando o "origin" da pasta é outro

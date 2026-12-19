@@ -45,9 +45,13 @@ Rodar este roteiro num Mac (de preferência um com chip Apple e outro Intel) e a
 8. Atualizações: "Atualizar agora" (abre o Terminal com o andamento e reabre o programa) e o `Atualizar VolktraEditor.command`.
 
 ## Conhecido / a fazer
-- **Repositório de atualização**: `REPO` no `motor/atualizar.mjs` está como `o-dev-oculto/volktra-editor-mac`: trocar pelo endereço
-  real quando o repositório for criado (o README e o LEIA-ME citam o mesmo endereço).
-- **Instalador do Kit Premium para Mac** (`Instalar Kit Premium.command`): ainda não existe; por enquanto, copiar a pasta `premium`.
+- **Repositório de atualização**: `REPO` no `motor/atualizar.mjs` = `o-dev-oculto/volktra-editor-macOS` (o repositório desta versão; o README,
+  o LEIA-ME e o instalador do Kit Premium citam o mesmo endereço). Mudou o repositório → trocar nos quatro.
+- **Instalador do Kit Premium para Mac** (`Instalar Kit Premium.command`, na raiz do `VolktraEditor-Kit-Premium-<versão>-Mac.zip`):
+  mesmo papel do `.bat` + `instalar-kit.ps1` do Windows (acha o VolktraEditor, baixa do GitHub `o-dev-oculto/volktra-editor-macOS` se faltar,
+  roda o `Instalar VolktraEditor.command` se ele não terminou, depois `node premium/instalar-kit.mjs --pasta X`). Escrito e testado no
+  Git Bash do Windows; **ainda não rodou num Mac de verdade** — testar: kit extraído dentro e fora da pasta do programa, sem o
+  programa (baixa e instala), a janela de escolher pasta (osascript), o aviso de "não pode ser aberto" do Gatekeeper.
 - Textos que o programa manda para o Claude (prompts em `interface/*.mjs`) ainda escrevem caminhos com `\`: o CLAUDE.md avisa o Claude
   para trocar por `/`. Limpar aos poucos.
 - VideoToolbox usa taxa fixa (16 Mb/s), não "qualidade constante" (nem todo Mac tem). Se a qualidade/tamanho não ficar bom, ajustar o
