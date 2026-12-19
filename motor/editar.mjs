@@ -485,7 +485,7 @@ const filtroTxt = filtro.join(';');
 fs.writeFileSync(path.join(TRAB, 'filtro.txt'), filtroTxt);
 
 // ------------------------------------------------------------------ gravar (placa de vídeo -> x264)
-const codecs = codecsVideo([['h264_nvenc', '-preset', 'p6', '-rc', 'vbr', '-cq', '19', '-b:v', '0'], ['h264_qsv', '-global_quality', '20'], ['h264_amf', '-quality', 'quality'], ['libx264', '-preset', 'medium', '-crf', '18']]); // Mac: VideoToolbox → x264 (motor\plataforma.mjs)
+const codecs = codecsVideo([['h264_nvenc', '-preset', 'p6', '-rc', 'vbr', '-cq', '19', '-b:v', '0'], ['h264_qsv', '-global_quality', '20'], ['h264_amf', '-quality', 'quality'], ['libx264', '-preset', 'veryfast', '-crf', '18']]); // Mac: VideoToolbox → x264 (motor\plataforma.mjs)
 // grava num arquivo temporário e só troca pelo definitivo no fim: se parar no meio (cancelar, queda de energia),
 // o vídeo pronto anterior continua inteiro
 const PARCIAL = path.join(TRAB, 'saida-parcial.mp4');

@@ -64,6 +64,8 @@ Todo conteúdo gerado é **mobile-first, vertical, proporção 9:16**.
   e captura **quadro a quadro**.
 - **ffmpeg** via **`ffmpeg-static` 5.2.0** junta quadros + áudio no MP4.
   - Codificação por GPU: no Mac **VideoToolbox** (chip Apple ou placa do Mac); se não funcionar, **x264** (`codecsVideo()` do `motor/plataforma.mjs`).
+  - **Sem placa de vídeo** (o navegador só acha o SwiftShader/llvmpipe): o Canvas 2D desenha direto no processador (`--disable-gpu`; o SwiftShader fica só para
+    o WebGL do 3D) e o x264 grava em `veryfast` (~10x mais rápido que imitar uma placa). Com placa, nada muda. `VOLKTRA_SEM_PLACA=1` testa esse modo.
 - Gravação em **pedaços de 5 s**, vários em paralelo, com **retomada** de onde parou se for interrompida. No vídeo animado o render é
   **incremental**: refazer depois de um ajuste só desenha de novo os pedaços cujas cenas mudaram.
 
