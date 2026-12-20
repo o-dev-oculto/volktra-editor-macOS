@@ -201,7 +201,7 @@ O que é GLOBAL fica fora, na pasta principal; o que é de UM vídeo fica na pas
 **Todos os vídeos e narrações ficam juntos em `projetos\`** (`projetos\video-*`, `projetos\voz-*`) — nunca soltos na
 pasta principal. A pasta principal fica só com:
 ```
-Abrir VolktraEditor.command · Instalar VolktraEditor.command · Atualizar VolktraEditor.command · LEIA-ME.txt · README.md · CLAUDE.md · AGENTS.md · package.json · package-lock.json
+Abrir VolktraEditor.command · Instalar VolktraEditor.command · Atualizar VolktraEditor.command · LEIA-ME.txt · README.md · LICENSE · CLAUDE.md · AGENTS.md · package.json · package-lock.json
 .claude\  cenas\  exemplos\  fontes\  interface\  licencas\  modelos-voz\  motor\  node_modules\  premium\ (só com o Kit Premium)  projetos\  sons\
 ```
 - **`exemplos\`** — os MODELOS de `edicao.json` (é daqui que se copia ao montar um vídeo novo):
