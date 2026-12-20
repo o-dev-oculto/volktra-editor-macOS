@@ -64,3 +64,74 @@ export async function transformers() {
   tr.env.cacheDir = PASTA_MODELOS_VOZ;
   return tr;
 }
+
+// Modelo baixado pela metade (internet caiu, janela fechada no meio, antivírus) fica salvo QUEBRADO em modelos-voz\ e o
+// transformers reaproveita o arquivo para sempre ("Protobuf parsing failed", "No graph", JSON cortado): rodar de novo não
+// adiantava. Aqui, erro de arquivo estragado → apaga a pasta desse modelo e baixa de novo (1 vez).
+export const ERRO_MODELO_QUEBRADO = /protobuf|no graph|does not have a graph|unexpected end of json|unexpected token|is not valid json|invalid model|corrupt/i;
+export function apagarModelo(modelo) {
+  const pasta = path.join(PASTA_MODELOS_VOZ, ...String(modelo).split('/'));
+  if (pasta.startsWith(PASTA_MODELOS_VOZ + path.sep)) fs.rmSync(pasta, { recursive: true, force: true });
+}
+export async function comModeloSaudavel(modelo, carregar, avisar = (t) => console.log(t), baixar = null) {
+  try { return await carregar(); } catch (e) {
+    if (!ERRO_MODELO_QUEBRADO.test(String(e?.message || e))) throw e;
+    avisar(`  O modelo ${modelo} estava com arquivo estragado (download interrompido). Apagando e baixando de novo...`);
+    apagarModelo(modelo);
+    if (baixar) await baixar();
+    return await carregar();
+  }
+}
+
+// Baixa os arquivos de um modelo para modelos-voz\ ANTES do transformers abrir. Motivo: no 1º uso o transformers grava o
+// arquivo e já entrega o caminho ao onnxruntime sem esperar terminar de gravar → "system error number 13" (arquivo ainda
+// aberto) ou "Protobuf parsing failed" (lido pela metade), e o processo que cai deixa o arquivo cortado para sempre.
+// Aqui cada arquivo vai para .parcial, o tamanho é conferido e só então ganha o nome certo (arquivo pela metade nunca fica).
+export const ARQUIVOS_WHISPER = ['config.json', 'generation_config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json',
+  'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'];
+export async function baixarModelo(modelo, arquivos, avisar = (t) => console.log(t)) {
+  const { Readable, Transform } = await import('node:stream');
+  const { pipeline } = await import('node:stream/promises');
+  for (const rel of arquivos) {
+    const destino = path.join(PASTA_MODELOS_VOZ, ...String(modelo).split('/'), ...rel.split('/'));
+    if (fs.existsSync(destino) && fs.statSync(destino).size > 0) continue;
+    fs.mkdirSync(path.dirname(destino), { recursive: true });
+    const parcial = destino + '.parcial';
+    let ultimoErro = null;
+    for (let tentativa = 1; tentativa <= 3; tentativa++) {
+      try {
+        const r = await fetch(`https://huggingface.co/${modelo}/resolve/main/${rel}`, { headers: { 'User-Agent': 'VolktraEditor' } });
+        if (!r.ok || !r.body) throw new Error(`o servidor respondeu ${r.status}`);
+        const total = +(r.headers.get('content-length') || 0);
+        let feito = 0, proxAviso = 0.25;
+        const contar = new Transform({ transform(pedaco, _c, cb) {
+          feito += pedaco.length;
+          if (total > 20e6 && feito / total >= proxAviso) { avisar(`    ${rel}: ${Math.round(proxAviso * 100)}%`); proxAviso += 0.25; }
+          cb(null, pedaco);
+        } });
+        await pipeline(Readable.fromWeb(r.body), contar, fs.createWriteStream(parcial)); // espera gravar e fechar
+        const tam = fs.statSync(parcial).size;
+        if (!tam || (total && tam !== total)) throw new Error(`veio incompleto (${tam} de ${total} bytes)`);
+        fs.renameSync(parcial, destino);
+        ultimoErro = null;
+        break;
+      } catch (e) {
+        ultimoErro = e;
+        fs.rmSync(parcial, { force: true });
+        if (tentativa < 3) { avisar(`    ${rel}: ${e.message}. Tentando de novo...`); await new Promise((ok) => setTimeout(ok, 2000 * tentativa)); }
+      }
+    }
+    if (ultimoErro) throw new Error(`não consegui baixar ${modelo}/${rel} (${ultimoErro.message})`);
+  }
+}
+
+// Whisper pronto para usar: baixa direito se faltar e, se o arquivo estiver estragado, apaga e baixa de novo
+export async function carregarWhisper(modelo, opcoes = {}, avisar) {
+  const tr = await transformers();
+  const baixar = () => baixarModelo(modelo, ARQUIVOS_WHISPER, avisar);
+  await baixar();
+  return comModeloSaudavel(modelo, () => tr.pipeline('automatic-speech-recognition', modelo,
+    { dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, ...opcoes }), avisar, baixar);
+}
+export const temWhisper = (modelo) => ARQUIVOS_WHISPER.every((rel) =>
+  fs.existsSync(path.join(PASTA_MODELOS_VOZ, ...String(modelo).split('/'), ...rel.split('/'))));

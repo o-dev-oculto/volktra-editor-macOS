@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { RAIZ, PASTA_MODELOS_VOZ, PASTA_CLAUDE, ffmpeg, playwright, transformers } from './dependencias.mjs';
+import { RAIZ, PASTA_CLAUDE, ffmpeg, playwright, carregarWhisper, temWhisper, apagarModelo, ERRO_MODELO_QUEBRADO } from './dependencias.mjs';
 import { PASTA_FONTES, FONTE_PADRAO } from './fontes.mjs';
 import { sincronizarFontes } from './premium.mjs';
 import { MAC, LINUX, WINDOWS, NOME_SO, NPX, CANAIS_NAVEGADOR, codecsVideo, nomePlaca, acharFonteSistema, pastasFontesSistema, EXE_CLAUDE, PASTA_CLAUDE as PASTA_CLAUDE_SO, atalho } from './plataforma.mjs';
@@ -93,19 +93,24 @@ ok(`${qtd} fontes na biblioteca`);
 // ------------------------------------------------------------------ 5. modelos do Whisper (legenda automática)
 etapa('5. Reconhecimento de fala (Whisper local)');
 const MODELOS = ['Xenova/whisper-small', 'Xenova/whisper-base'];
-const temModelo = (m) => fs.existsSync(path.join(PASTA_MODELOS_VOZ, ...m.split('/'), 'onnx', 'decoder_model_merged_quantized.onnx'));
-if (process.argv.includes('--sem-modelos')) MODELOS.forEach((m) => (temModelo(m) ? ok(m) : aviso(`${m} ainda não baixado (baixa no primeiro uso)`)));
+if (process.argv.includes('--sem-modelos')) MODELOS.forEach((m) => (temWhisper(m) ? ok(m) : aviso(`${m} ainda não baixado (baixa no primeiro uso)`)));
 else {
-  const tr = await transformers();
   for (const m of MODELOS) {
-    const ja = temModelo(m);
+    const ja = temWhisper(m);
     if (!ja) console.log(`  Baixando ${m} (só na primeira vez; ${m.endsWith('small') ? '~240' : '~75'} MB)...`);
     try {
-      const asr = await tr.pipeline('automatic-speech-recognition', m, { dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' } });
-      await asr(new Float32Array(16000), { language: 'portuguese', task: 'transcribe' }); // 1 s de silêncio: confere se roda
-      await asr.dispose?.();
+      // arquivo estragado (download interrompido antes) → carregarWhisper apaga e baixa de novo sozinho
+      const asr = await carregarWhisper(m);
+      try { await asr(new Float32Array(16000), { language: 'portuguese', task: 'transcribe' }); } // 1 s de silêncio: confere se roda
+      finally { await asr.dispose?.(); }
       ok(`${m}${ja ? '' : ' (baixado)'}`);
-    } catch (e) { falha(`${m}: ${e.message}. Confira a internet e rode o instalador de novo.`); }
+    } catch (e) {
+      const quebrado = ERRO_MODELO_QUEBRADO.test(String(e?.message || e));
+      if (quebrado) apagarModelo(m); // não deixa o arquivo ruim para a próxima vez
+      falha(`${m}: ${e.message}. ${quebrado
+        ? 'O download chegou incompleto duas vezes (internet instável, antivírus ou firewall bloqueando huggingface.co). O arquivo ruim foi apagado: rode o instalador de novo, de preferência noutra internet.'
+        : 'Confira a internet e rode o instalador de novo.'}`);
+    }
   }
 }
 
