@@ -301,7 +301,7 @@ const CT = (() => {
     };
   }
   function faltando() {
-    if (!slug($('#c-titulo').value)) return 'Dê um nome.';
+    if (!slug($('#c-titulo').value)) return 'Dê um nome para os cortes.';
     if (origem === 'arquivo' && !videos.itens.length) return 'Anexe o vídeo longo.';
     if (origem === 'link' && link.aovivo && !link.baixado) return 'Espere o 1º minuto da gravação (para marcar a webcam).';
     if (origem === 'link' && !link.baixado) return link.info?.aoVivo ? 'Clique em "Começar a gravar" (passo 2).' : 'Baixe o vídeo pelo link (passo 2).';
@@ -310,8 +310,11 @@ const CT = (() => {
   }
   const botao = () => {
     prepararBotao(form, faltando)();
-    $('#c-baixar').disabled = link.baixado || !(link.info || /^https?:\/\//i.test($('#c-link').value.trim()));
+    const temLink = link.info || /^https?:\/\//i.test($('#c-link').value.trim());
+    travarBotao($('#c-baixar'), link.baixado || temLink ? null : 'Cole o link do vídeo (começa com http).');
+    $('#c-baixar').disabled = !!link.baixado;
   };
+  queueMicrotask(() => { try { botao(); } catch {} }); // já mostra o que falta quando a tela abre
   $('.enviar', form).onclick = () => {
     const f = faltando(); if (f) return void ($('.erro-msg', form).textContent = f);
     if (origem === 'link' || origem === 'baixados') return enviarPedido(form, { ...dadosPedido(), continuar: true }, [], null);
@@ -388,7 +391,7 @@ const KR = (() => {
   }
   aoMudarFontes.push(desenharFontes);
   function faltando() {
-    if (!slug($('#k-titulo').value)) return 'Dê um nome.';
+    if (!slug($('#k-titulo').value)) return 'Dê um nome para o carrossel.';
     if (!$('#k-roteiro').value.trim()) return 'Escreva o assunto ou o conteúdo dos slides.';
     return null;
   }
@@ -1826,6 +1829,8 @@ const RV = (() => {
     $('#rv-gerar').textContent = n ? `Gerar ${n} corte(s)` : 'Nada para gerar';
     $('#rv-gerar').disabled = !n || !!d.job?.rodando;
     $('#rv-salvar').disabled = !sujo || !!d.job?.rodando;
+    $('#rv-gerar').title = d.job?.rodando ? 'Espere terminar o que está rodando.' : n ? '' : 'Nenhum corte novo ou mudado para gerar.';
+    $('#rv-salvar').title = d.job?.rodando ? 'Espere terminar o que está rodando.' : sujo ? '' : 'Nada mudou desde que você salvou.';
     const vivos = lista().filter((c) => !c.descartado);
     $('#rv-meta').textContent = `${vivos.length} corte(s) aprovado(s) · ${lista().filter((c) => c.descartado).length} descartado(s) · vídeo de ${mm(d.duracao)}${d.temChat ? ' · com chat da live' : ''}${sujo ? ' · alterações não salvas' : ''}`;
   }
@@ -2290,6 +2295,7 @@ const CA = (() => {
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const faltando = () => (escolhido ? null : 'Escolha o vídeo animado (passo 1).');
   const botao = () => prepararBotao(form, faltando)();
+  queueMicrotask(() => { try { botao(); } catch {} });
   function desenhar() {
     const g = $('#ca-grade');
     if (!lista.length) { g.innerHTML = '<p class="dica">Nenhum vídeo animado deitado pronto ainda. Faça um em "Vídeo animado" com a proporção horizontal (YouTube) e volte aqui.</p>'; return; }

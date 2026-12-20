@@ -90,6 +90,9 @@ Todo conteúdo gerado é **mobile-first, vertical, proporção 9:16**.
 - **Whisper local** via **`@huggingface/transformers` 3.8.1** (modelos `Xenova/whisper-base` e
   `Xenova/whisper-small`): legenda palavra a palavra.
 - **Claude (Claude Code)** faz o resto: escreve cenas, modelos, scripts e confere as folhas de teste.
+  O usuário pode trocar a IA que o programa chama (Codex, Antigravity, Gemini CLI: `interface\ias.mjs`, ver `.claude\docs\ias.md`);
+  elas seguem este CLAUDE.md e as skills igual. Este arquivo e `.claude\skills\` continuam sendo a fonte; o `AGENTS.md` (o que as
+  outras IAs leem) é gerado por `node motor\agentes.mjs`: **skill nova ou descrição de skill mudada → rodar ele**.
 - **Proibido usar IA paga externa (APIs)**: nada de gerar voz, imagem ou vídeo por IA.
   **A voz é gravada pelo próprio usuário.**
 
@@ -155,6 +158,7 @@ O usuário diz qual formato quer ANTES de pedir a edição. **Se ele não disser
 ### Ao montar o `edicao.json` a partir do `pedido.json` (vale para todos os tipos)
 - `"orientacao"` (horizontal), `"marca": "<id>"`, `"recorte"` + `"encaixe"`, `"enxugar"` e a `"legenda"` (fonte, tamanho, `y` se não for
   null, `"ativa": false` se pediu sem legenda, tema e as cores/estilo que ele mudou). Hashtags do pedido nas legendas de post.
+- **Perfil do canal** (`pedido.perfilCanal`): o vídeo segue o padrão do canal (`.claude\docs\perfis.md`; o pedido à IA traz as regras e o modelo aprovado).
 - Webcam por cima (`pedido.webcam`) e o recorte o `editar.mjs` já lê do pedido. Pessoa na câmera (`pedido.fundoNovo`): o app já gerou
   `trabalho\fundo.mp4` → `"video": "trabalho/fundo.mp4"` e `"recorte": false`. Detalhes: `.claude\skills\editar-video\referencia.md`.
 - "Chamada no final" vazia no pedido → o Claude escolhe uma que combine com o assunto.
@@ -197,7 +201,7 @@ O que é GLOBAL fica fora, na pasta principal; o que é de UM vídeo fica na pas
 **Todos os vídeos e narrações ficam juntos em `projetos\`** (`projetos\video-*`, `projetos\voz-*`) — nunca soltos na
 pasta principal. A pasta principal fica só com:
 ```
-Abrir VolktraEditor.command · Instalar VolktraEditor.command · Atualizar VolktraEditor.command · LEIA-ME.txt · README.md · CLAUDE.md · package.json · package-lock.json
+Abrir VolktraEditor.command · Instalar VolktraEditor.command · Atualizar VolktraEditor.command · LEIA-ME.txt · README.md · CLAUDE.md · AGENTS.md · package.json · package-lock.json
 .claude\  cenas\  exemplos\  fontes\  interface\  licencas\  modelos-voz\  motor\  node_modules\  premium\ (só com o Kit Premium)  projetos\  sons\
 ```
 - **`exemplos\`** — os MODELOS de `edicao.json` (é daqui que se copia ao montar um vídeo novo):
@@ -252,11 +256,13 @@ Os detalhes de cada área ficam fora deste arquivo (para ele não pesar em todo 
 | Aprimorar voz | `.claude\docs\voz.md` |
 | Fontes, sons e músicas, temas da legenda | `.claude\docs\bibliotecas.md` |
 | Minha marca (Brand Kit) | `.claude\docs\marca.md` |
+| Perfis de canal (o padrão de cada canal para roteiro e vídeo: regras, modelo aprovado, arquivos fixos, "⭐ Guardar no perfil") | `.claude\docs\perfis.md` |
 | Editor de linha do tempo (🎬 Editor) e Editor de cenas do vídeo animado | `.claude\docs\editor-tela.md` |
 | Banco de mídia livre (fotos e vídeos sem direitos: Pexels, Pixabay, Openverse, Wikimedia) | `.claude\docs\midia.md` |
 | Thumbnail e Gravar narração | `.claude\docs\thumbnail-gravar.md` |
 | Área YouTube | `.claude\docs\youtube.md` |
 | Interface gráfica (servidor, janela, menu, "Editar agora", Importar biblioteca) | `.claude\docs\interface.md` |
+| Assistentes de IA (escolher Claude Code, Codex, Antigravity ou Gemini CLI) | `.claude\docs\ias.md` |
 | Instalação | `.claude\docs\instalacao.md` |
 | Atualizações (para quem já comprou) | `.claude\docs\atualizacao.md` |
 | **Versão macOS: o que muda de sistema para sistema (`motor/plataforma.mjs`), roteiro de teste no Mac, pendências** | `.claude/docs/mac.md` |

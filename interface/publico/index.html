@@ -276,8 +276,7 @@
   .sucesso .check { width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 50%; background: var(--verde-fundo); border: 2px solid var(--verde); display: grid; place-items: center; color: var(--verde); }
   .sucesso .check svg { width: 36px; }
   .proximo { margin: 26px auto 26px; max-width: 520px; text-align: left; background: var(--fundo); border: 1px solid var(--linha); border-radius: 12px; padding: 16px 18px; color: var(--texto-2); line-height: 1.6; }
-  .proximo .previsto { margin-top: 10px; font-size: 13px; color: var(--texto-2); } .proximo .previsto:empty { display: none; } .proximo .previsto span { color: var(--texto-3); }
-  .proximo code { color: var(--verde); font-family: Consolas, monospace; background: var(--verde-fundo); padding: 2px 6px; border-radius: 6px; user-select: all; }
+    .proximo code { color: var(--verde); font-family: Consolas, monospace; background: var(--verde-fundo); padding: 2px 6px; border-radius: 6px; user-select: all; }
 
   /* meus vídeos */
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
@@ -457,6 +456,16 @@
   .lateral-modelo { margin-top: auto; padding: 14px 10px 10px; }
   .lateral-modelo + .lateral-rodape { margin-top: 0; }
   .lateral-modelo select { width: 100%; padding: 8px 10px; font-size: 13px; }
+/* mostrador de uso da IA (interface\ias.mjs → GET /api/ia/uso) */
+.uso-ia { margin-top: 12px; font-size: 12px; color: var(--texto-2); }
+.uso-ia:empty { display: none; }
+.uso-ia .uso-linha { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
+.uso-ia .uso-linha b { color: var(--texto); font-weight: 700; }
+.uso-ia .uso-barra { height: 6px; border-radius: 99px; background: var(--linha); overflow: hidden; margin-top: 4px; }
+.uso-ia .uso-barra i { display: block; height: 100%; border-radius: 99px; background: var(--verde); }
+.uso-ia .uso-barra i.alto { background: var(--amarelo); }
+.uso-ia .uso-barra i.cheio { background: var(--vermelho); }
+.uso-ia small { display: block; color: var(--texto-3); margin-top: 3px; line-height: 1.3; }
   /* gerador de roteiro */
   .rp-linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .rp-linha select.campo { flex: 1; min-width: 220px; }
@@ -551,6 +560,10 @@
   </button>
 
   <div class="menu-titulo">Biblioteca</div>
+  <button class="menu-item" data-tela="perfis">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>
+    Perfis de canal
+  </button>
   <button class="menu-item" data-tela="marca">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a10 10 0 1 1 10-10c0 2.2-1.8 3-3.5 3H17a2 2 0 0 0-1.5 3.3 2 2 0 0 1-1.5 3.7z"/><circle cx="7.5" cy="10.5" r="1.3"/><circle cx="11" cy="6.8" r="1.3"/><circle cx="16" cy="8" r="1.3"/></svg>
     Minha marca
@@ -608,10 +621,14 @@
 
   </nav>
   <div class="lateral-modelo">
-    <div class="menu-titulo" style="padding:0 0 6px">Modelo do Claude</div>
-    <select class="campo sel-modelo" title="Qual modelo do Claude faz tudo que você pede no programa"></select>
-    <div class="menu-titulo" style="padding:10px 0 6px">Esforço do Claude</div>
-    <select class="campo sel-esforco" title="Quanto o Claude pensa antes de fazer: mais esforço = mais caprichado, mais demorado e gasta mais"></select>
+    <div class="menu-titulo" style="padding:0 0 6px">Assistente de IA</div>
+    <select class="campo sel-ia" title="Qual IA faz tudo que você pede no programa (edição, cortes, roteiro, YouTube). Precisa estar instalada e com a sua conta conectada."></select>
+    <div class="menu-titulo tit-modelo" style="padding:10px 0 6px">Modelo do Claude</div>
+    <select class="campo sel-modelo" title="Qual modelo da IA faz tudo que você pede no programa"></select>
+    <div class="menu-titulo tit-esforco" style="padding:10px 0 6px">Esforço do Claude</div>
+    <select class="campo sel-esforco" title="Quanto a IA pensa antes de fazer: mais esforço = mais caprichado, mais demorado e gasta mais"></select>
+    <div class="aviso-ia" style="display:none;font-size:12px;line-height:1.35;margin-top:8px;color:#ffb347"></div>
+    <div class="uso-ia" title="Quanto já foi usado da sua conta (quando a IA informa) e quantos tokens o VolktraEditor gastou"></div>
   </div>
   <div class="lateral-rodape"><span class="ponto"></span> Motor local ligado · 9:16 e 16:9</div>
 </aside>
@@ -1003,7 +1020,7 @@
             <button class="chip sel" data-v="auto">Auto (30–60 s)</button><button class="chip" data-v="30">Até 30 s</button><button class="chip" data-v="45">Até 45 s</button><button class="chip" data-v="60">Até 60 s</button><button class="chip" data-v="90">Até 90 s</button>
           </div>
           </div>
-          <label class="ig-check" title="O Claude escolhe os trechos e para: você confere numa linha do tempo, ajusta e gera"><input type="checkbox" id="ca-revisar" checked> 👀 Revisar os trechos antes de gerar</label>
+          <label class="ig-check" title="A IA escolhe os trechos e para: você confere numa linha do tempo, ajusta e gera"><input type="checkbox" id="ca-revisar" checked> 👀 Revisar os trechos antes de gerar</label>
         </div>
         <div class="bloco">
           <h2><span class="num">3</span> Quadro em pé</h2>
@@ -1024,7 +1041,7 @@
 - Começar sempre com a placa do dia
 - Títulos curtos e chamativos"></textarea>
           <div class="rotulo">Chamada no final de cada corte</div>
-          <input class="campo" id="ca-chamada" maxlength="40" placeholder="Ex.: VÍDEO COMPLETO NO CANAL · vazio = o Claude escolhe">
+          <input class="campo" id="ca-chamada" maxlength="40" placeholder="Ex.: VÍDEO COMPLETO NO CANAL · vazio = a IA escolhe">
         </div>
       </div>
       <div class="acoes">
@@ -1185,7 +1202,7 @@
   <section class="tela" id="tela-animado">
     <div class="formulario">
       <h1>Vídeo <em>animado</em></h1>
-      <p class="sub">Vídeo feito do zero, sem precisar gravar nada: você manda o roteiro e o Claude monta as cenas animadas — títulos, listas, números que contam, comparações, gráficos, tabelas, ícones, música e efeitos. Se quiser, mande sua narração e seus próprios cards e imagens.</p>
+      <p class="sub">Vídeo feito do zero, sem precisar gravar nada: você manda o roteiro e a IA monta as cenas animadas — títulos, listas, números que contam, comparações, gráficos, tabelas, ícones, música e efeitos. Se quiser, mande sua narração e seus próprios cards e imagens.</p>
 
       <div class="form-grade">
       <div class="bloco">
@@ -1213,7 +1230,7 @@
 
       <div class="bloco largo">
         <h2><span class="num">3</span> Roteiro</h2>
-        <p class="dica">Pode ser o texto completo, os tópicos ou só o assunto. Diga o que deve aparecer em cada parte (lista, número grande, comparação, tabela…) ou deixe o Claude decidir. Números, prazos e valores: escreva os certos — o Claude avisa o que ele tiver que completar sozinho.</p>
+        <p class="dica">Pode ser o texto completo, os tópicos ou só o assunto. Diga o que deve aparecer em cada parte (lista, número grande, comparação, tabela…) ou deixe a IA decidir. Números, prazos e valores: escreva os certos — a IA avisa o que ela tiver que completar sozinha.</p>
         <textarea class="campo" id="a-roteiro" placeholder="Ex.:
 Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
 1. Gancho: &quot;Você sabe pra onde vai parte do seu salário?&quot;
@@ -1240,7 +1257,14 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
           <button class="chip" data-txt="- Texto palavra por palavra (cinético): &quot;___&quot;">+ Texto animado</button>
           <button class="chip" data-txt="- Janela digitando / chat: &quot;___&quot;">+ Terminal/chat</button>
         </div>
-        <p class="dica livre-aviso escondido" id="a-livre-aviso"><b>Estilo livre:</b> detalhe bem o que você quer em cada momento do vídeo, de preferência com o tempo, por exemplo: <i>[0:00–0:03] gancho com texto gigante · [0:03–0:08] 3 cards · [0:08–0:12] moeda 3D girando · giro na troca · [0:12–0:15] chamada final</i>. O que você não disser, o Claude decide. Pediu algo que o programa ainda não tem (ex.: <i>um sistema solar em 3D</i>)? O Claude <b>cria a cena</b> e ela fica no menu <b>Cenas</b> para os próximos vídeos.</p>
+        <p class="dica livre-aviso escondido" id="a-livre-aviso"><b>Estilo livre:</b> detalhe bem o que você quer em cada momento do vídeo, de preferência com o tempo, por exemplo: <i>[0:00–0:03] gancho com texto gigante · [0:03–0:08] 3 cards · [0:08–0:12] moeda 3D girando · giro na troca · [0:12–0:15] chamada final</i>. O que você não disser, a IA decide. Pediu algo que o programa ainda não tem (ex.: <i>um sistema solar em 3D</i>)? A IA <b>cria a cena</b> e ela fica no menu <b>Cenas</b> para os próximos vídeos.</p>
+        <p class="dica livre-aviso escondido" id="a-livre-perfil"><b>Livre, no padrão do perfil:</b> o vídeo segue o jeito do canal (regras, modelo aprovado, descrição do perfil) e o que você escrever no roteiro. Os momentos abaixo são opcionais: o que você marcar ali é feito à risca. Quer outro estilo só neste vídeo? Escolha um em "Estilo de edição", logo abaixo: ele vale por cima do perfil.</p>
+        <div class="pf-momentos escondido" id="a-momentos">
+          <div class="rotulo" style="margin-top:14px">Momentos do vídeo <span class="opcional">opcional · no Livre, cada momento é feito à risca, na ordem e no tempo</span></div>
+          <div id="a-momentos-lista"></div>
+          <button class="botao fantasma" id="a-momento-add" type="button">+ Momento</button>
+          <p class="dica" style="margin:8px 0 0">Ao terminar, a IA entrega a lista de conferência: cada momento marcado como feito, feito diferente (e por quê) ou não deu.</p>
+        </div>
       </div>
 
       <div class="bloco largo">
@@ -1276,7 +1300,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
         <div class="estilos" id="a-estilo">
           <button class="estilo-op" data-e="livre">
             <div class="mini m-livre"><small>0:00 gancho</small><small>0:03 cards</small><small>0:08 moeda 3D</small><small>0:12 giro</small><b>VOCÊ DECIDE</b></div>
-            <b>Livre</b><span>Sem estilo fixo: o vídeo segue o que você descrever no roteiro, momento a momento (cards, 3D, giros, textos…). O que você não disser, o Claude decide.</span>
+            <b>Livre</b><span>Sem estilo fixo: o vídeo segue o que você descrever no roteiro, momento a momento (cards, 3D, giros, textos…). O que você não disser, a IA decide.</span>
           </button>
           <button class="estilo-op sel" data-e="padrao">
             <div class="mini m-padrao"><i class="c1"></i><i class="c2"></i><b>EXPLICA</b></div>
@@ -1327,7 +1351,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
 
       <div class="bloco">
         <h2><span class="num">6</span> Materiais de apoio <span class="opcional">opcional</span></h2>
-        <p class="dica">Cards, quadros, ícones, prints, logo, fotos… Entram como cenas ou como ícones. Cite o nome do arquivo no roteiro para dizer onde usar (senão o Claude escolhe).</p>
+        <p class="dica">Cards, quadros, ícones, prints, logo, fotos… Entram como cenas ou como ícones. Cite o nome do arquivo no roteiro para dizer onde usar (senão a IA escolhe).</p>
         <div class="soltar" id="a-soltar-material">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
           <div><b>Arraste as imagens aqui</b> ou clique para escolher</div>
@@ -1369,7 +1393,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
         <div class="linha-2" style="margin-top:20px">
           <div>
             <div class="rotulo">Chamada no final</div>
-            <input class="campo" id="a-chamada" value="" maxlength="40" placeholder="Escreva a sua (ex.: SEGUE PRA MAIS DICAS!) · vazio = o Claude escolhe">
+            <input class="campo" id="a-chamada" value="" maxlength="40" placeholder="Escreva a sua (ex.: SEGUE PRA MAIS DICAS!) · vazio = a IA escolhe">
           </div>
           <div>
             <div class="rotulo">Onde vai postar</div>
@@ -1670,6 +1694,9 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
     </div>
   </section>
 
+  <!-- ================= PERFIS DE CANAL (interface\publico\perfis.js: PF; servidor interface\perfis.mjs) ================= -->
+  <section class="tela" id="tela-perfis"></section>
+
   <section class="tela" id="tela-marca">
     <h1>Minha <em>marca</em></h1>
     <p class="sub">Cores, fontes, logo, vinhetas, legenda, chamada final, @ e hashtags: salve uma vez e todo vídeo, corte, vídeo animado, carrossel e thumbnail sai com a sua cara. Pode ter várias (agência): a <b>padrão</b> vem marcada nos formulários.</p>
@@ -1948,11 +1975,10 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
       <p class="sub" style="margin:0">Os arquivos e o roteiro estão na pasta <b id="ok-pasta"></b>.</p>
       <div class="proximo">
         <b style="color:var(--texto)">Próximo passo:</b> clique em <b style="color:var(--verde)">Editar agora</b>.
-        O Claude lê o seu pedido, monta a edição e gera o vídeo pronto. Você acompanha tudo por aqui
-        (pode levar alguns minutos, e usa a sua conta Claude).
-        <div class="previsto" id="ok-previsto"></div>
+        A IA lê o seu pedido, monta a edição e gera o vídeo pronto. Você acompanha tudo por aqui
+        (pode levar alguns minutos, e usa a sua conta da IA).
         <div class="aviso" id="ok-sem-claude" style="display:none"></div>
-        <label class="linha-modelo">Modelo do Claude: <select class="campo sel-modelo"></select></label>
+        <label class="linha-modelo">Modelo da IA: <select class="campo sel-modelo"></select></label>
       </div>
       <div class="acoes" style="justify-content:center">
         <button class="botao fantasma" id="ok-abrir">Abrir pasta</button>
@@ -1965,10 +1991,10 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <!-- ================= BIBLIOTECA DE SONS E MÚSICAS (interfacepublicoerramentas.js: SN) ================= -->
   <section class="tela" id="tela-cenasusuario">
     <h1>Cenas <em>criadas</em></h1>
-    <p class="sub">Cenas novas que o Claude criou para os seus vídeos animados, quando você pediu algo que o programa ainda não tinha (um sistema solar em 3D, um gráfico diferente, uma animação própria…). Elas ficam aqui e valem para todos os próximos vídeos, inclusive no estilo <b>Livre</b>.</p>
+    <p class="sub">Cenas novas que a IA criou para os seus vídeos animados, quando você pediu algo que o programa ainda não tinha (um sistema solar em 3D, um gráfico diferente, uma animação própria…). Elas ficam aqui e valem para todos os próximos vídeos, inclusive no estilo <b>Livre</b>.</p>
     <div class="bloco largo">
       <h2>Como criar e mudar</h2>
-      <p class="dica" style="margin-left:0"><b>Criar:</b> no roteiro do vídeo animado, descreva o que quer ver, de preferência com o tempo (ex.: <i>[0:05–0:12] um sistema solar 3D com a câmera girando em volta</i>). Se nenhuma cena faz isso, o Claude cria uma, testa e usa no vídeo.<br>
+      <p class="dica" style="margin-left:0"><b>Criar:</b> no roteiro do vídeo animado, descreva o que quer ver, de preferência com o tempo (ex.: <i>[0:05–0:12] um sistema solar 3D com a câmera girando em volta</i>). Se nenhuma cena faz isso, a IA cria uma, testa e usa no vídeo.<br>
       <b>Usar de novo:</b> é só pedir de novo (ex.: <i>"igual ao sistema solar do vídeo anterior, agora com mais planetas"</i>).<br>
       <b>Mudar:</b> peça no roteiro (ex.: <i>"na cena Sistema solar, deixe os planetas maiores"</i>). A primeira vez de uma cena complexa demora mais e usa mais do seu Claude; depois fica rápido.</p>
     </div>
@@ -2079,7 +2105,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <section class="tela" id="tela-roteiro">
     <div class="formulario">
       <h1>Gerador de <em>roteiro</em></h1>
-      <p class="sub">Você dá a ideia, o Claude escreve o roteiro. É só copiar e colar onde quiser (no roteiro de um vídeo, no bloco de notas…). O roteiro gerado <b>não fica salvo</b> (copie antes de fechar); os <b>perfis de roteiro</b> ficam guardados.</p>
+      <p class="sub">Você dá a ideia, a IA escreve o roteiro. É só copiar e colar onde quiser (no roteiro de um vídeo, no bloco de notas…). O roteiro gerado <b>não fica salvo</b> (copie antes de fechar); os <b>perfis de roteiro</b> ficam guardados.</p>
 
       <div class="bloco">
         <h2>Perfil do canal <span class="opcional">opcional</span></h2>
@@ -2139,12 +2165,12 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
           </div>
           <div>
             <div class="rotulo">Chamada no final <span class="opcional">opcional</span></div>
-            <input class="campo" id="r-chamada" maxlength="200" placeholder="Vazio = o Claude escolhe">
+            <input class="campo" id="r-chamada" maxlength="200" placeholder="Vazio = a IA escolhe">
           </div>
         </div>
         <div class="escondido" id="r-bloco-ganchos" style="margin-top:20px">
           <div class="rotulo">💡 Ganchos prontos <span class="opcional">Kit Premium · opcional</span></div>
-          <p class="dica" style="margin-top:2px">Escolha um começo que prende: o Claude adapta ao seu assunto. Clique de novo para tirar.</p>
+          <p class="dica" style="margin-top:2px">Escolha um começo que prende: a IA adapta ao seu assunto. Clique de novo para tirar.</p>
           <div class="atalhos" id="r-ganchos" style="margin-top:0"></div>
           <div class="rotulo" style="margin-top:14px">Chamadas finais prontas</div>
           <div class="atalhos" id="r-chamadas" style="margin-top:0"></div>
@@ -2180,7 +2206,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <section class="tela" id="tela-estilos">
     <div class="formulario">
       <h1>Estilos de <em>vídeo</em></h1>
-      <p class="sub">Cada estilo é um <b>molde</b>: o vídeo animado que você pedir com ele sai desse jeito. Não gostou de alguma coisa? <b>Peça um ajuste</b> e o Claude muda o próprio estilo — vale para todos os próximos vídeos com ele. Quer manter o original? Crie uma <b>variação</b>.</p>
+      <p class="sub">Cada estilo é um <b>molde</b>: o vídeo animado que você pedir com ele sai desse jeito. Não gostou de alguma coisa? <b>Peça um ajuste</b> e a IA muda o próprio estilo — vale para todos os próximos vídeos com ele. Quer manter o original? Crie uma <b>variação</b>.</p>
       <div class="eb-topo">
         <div class="atalhos unico" id="eb-filtro" style="margin:0">
           <button class="chip sel" data-v="">Todos</button>
@@ -2201,7 +2227,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <section class="tela" id="tela-biblioteca">
     <div class="formulario">
       <h1>Importar <em>biblioteca</em></h1>
-      <p class="sub">Anexe um vídeo de exemplo com a edição que você gosta. O Claude estuda quadro a quadro (cores, letras, ritmo, transições, efeitos) e cria um <b>estilo de edição novo</b>, que aparece no <b>Vídeo animado → Estilo de edição</b>. Ele aprende só o jeito de editar: logos, personagens, fotos e músicas do exemplo não são copiados.</p>
+      <p class="sub">Anexe um vídeo de exemplo com a edição que você gosta. A IA estuda quadro a quadro (cores, letras, ritmo, transições, efeitos) e cria um <b>estilo de edição novo</b>, que aparece no <b>Vídeo animado → Estilo de edição</b>. Ele aprende só o jeito de editar: logos, personagens, fotos e músicas do exemplo não são copiados.</p>
 
       <div class="form-grade">
       <div class="bloco">
@@ -2235,7 +2261,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
           <span>Enviar e criar estilo</span>
         </button>
       </div>
-      <p class="dica" style="margin:10px 0 0; text-align:right">Pode levar bastante tempo (o Claude estuda o vídeo, programa o estilo e gera um vídeo de exemplo) e usa a sua conta Claude.</p>
+      <p class="dica" style="margin:10px 0 0; text-align:right">Pode levar bastante tempo (a IA estuda o vídeo, programa o estilo e gera um vídeo de exemplo) e usa a sua conta Claude.</p>
 
       <h2 style="margin-top:40px">Estilos importados</h2>
       <div class="grade" id="b-grade"></div>
@@ -2516,8 +2542,9 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
     <div class="pe-ajuste escondido" id="pe-ajuste">
       <div class="rotulo">Quer mudar alguma coisa?</div>
       <textarea class="campo" id="pe-ajuste-txt" rows="3" maxlength="2000" placeholder="Ex.: troque a legenda para o tema caixa verde · na legenda, troque 'área' por 'árvore' · tire o texto BUGOU? · deixe a música mais baixa"></textarea>
+      <label class="ig-check escondido" id="pe-guardar-perfil" style="margin-top:8px" title="O ajuste vira uma regra do perfil e este vídeo vira o modelo aprovado do canal"><input type="checkbox"> <span>⭐ Guardar no perfil do canal: os próximos vídeos já saem assim</span></label>
     </div>
-    <label class="linha-modelo escondido" id="pe-modelo">Modelo do Claude: <select class="campo sel-modelo"></select></label>
+    <label class="linha-modelo escondido" id="pe-modelo">Modelo da IA: <select class="campo sel-modelo"></select></label>
     <div class="acoes" id="pe-acoes"></div>
   </div>
 </div>
@@ -2682,7 +2709,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
       </div>
       <input class="campo escondido" id="ea-nome" maxlength="60" placeholder="Nome do estilo novo (ex.: Neon laranja)" autocomplete="off" style="margin-top:10px">
     </div>
-    <label class="linha-modelo" style="margin:0">Modelo do Claude: <select class="campo sel-modelo"></select></label>
+    <label class="linha-modelo" style="margin:0">Modelo da IA: <select class="campo sel-modelo"></select></label>
     <div class="ex-erro" id="ea-erro"></div>
     <div class="acoes">
       <button class="botao fantasma" id="ea-cancelar">Cancelar</button>
@@ -2708,7 +2735,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
         <button class="chip" data-txt="Documentário: tons sóbrios, títulos com serifa, textos discretos e transições suaves.">Documentário</button>
       </div>
     </div>
-    <label class="linha-modelo" style="margin:0">Modelo do Claude: <select class="campo sel-modelo"></select></label>
+    <label class="linha-modelo" style="margin:0">Modelo da IA: <select class="campo sel-modelo"></select></label>
     <div class="ex-erro" id="en-erro"></div>
     <div class="acoes">
       <button class="botao fantasma" id="en-cancelar">Cancelar</button>
@@ -2938,6 +2965,7 @@ function irPara(tela) {
   if (tela === 'carrossel' && typeof KR !== 'undefined') KR.abrir();
   if (tela === 'cortesanim' && typeof CA !== 'undefined') CA.abrir();
   if (tela === 'marca' && typeof MK !== 'undefined') MK.abrir();
+  if (tela === 'perfis' && typeof PF !== 'undefined') PF.abrir();
   if (tela === 'atualizacao' && typeof AT !== 'undefined') AT.abrir(); else if (typeof AT !== 'undefined') AT.parar();
   $('main').scrollTo(0, 0);
 }
@@ -3239,6 +3267,8 @@ async function enviarPedido(form, dados, videos, narracao, materiais = [], poses
   try {
     const selMarca = form.querySelector('.sel-marca');
     if (selMarca && dados.marca === undefined) dados.marca = selMarca.value; // marca (Brand Kit): '' = nenhuma
+    const selPerfil = form.querySelector('.sel-perfil'); // perfil de canal (interface\publico\perfis.js)
+    if (selPerfil?.value && dados.perfilCanal === undefined) dados.perfilCanal = selPerfil.value;
     const r = await fetch('/api/projetos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.erro);
@@ -3250,7 +3280,6 @@ async function enviarPedido(form, dados, videos, narracao, materiais = [], poses
     await fetch(`/api/projetos/${d.id}/concluir`, { method: 'POST' });
     $('#ok-pasta').textContent = d.pasta;
     $('#ok-editar').onclick = () => editarAgora(d.id, dados.titulo);
-    mostrarPrevisto(d.id, $('#ok-previsto'));
     avisoClaude($('#ok-sem-claude'));
     $('#ok-abrir').onclick = () => fetch(`/api/projetos/${d.id}/abrir`, { method: 'POST' });
     $('#ok-novo').onclick = () => { limparTudo(); irPara(['tutorial', 'animado', 'cortes', 'carrossel'].includes(dados.formato) ? dados.formato : 'novo'); };
@@ -3264,8 +3293,34 @@ async function enviarPedido(form, dados, videos, narracao, materiais = [], poses
   }
 }
 function prepararBotao(form, faltando) {
-  return () => { const f = faltando(); const b = $('.enviar', form); b.disabled = !!f; b.title = f || ''; $('.erro-msg', form).textContent = ''; };
+  const atualizar = () => { travarBotao($('.enviar', form), faltando()); $('.erro-msg', form).textContent = ''; };
+  queueMicrotask(() => { try { atualizar(); } catch {} }); // já mostra o que falta quando a tela abre
+  return atualizar;
 }
+// Botão que ainda não pode ser usado diz SEMPRE o que falta: texto visível ao lado dele (.falta-dica) e, no clique,
+// o texto treme. Não usa "disabled" para isso: botão desabilitado não recebe clique e deixa o usuário sem saber o que fazer.
+// (disabled continua valendo para "ocupado": enviando, gravando, processando.)
+function travarBotao(b, falta) {
+  if (!b) return;
+  b.disabled = false;
+  b.classList.toggle('travado', !!falta);
+  if (falta) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+  b.title = falta || '';
+  if (!falta) { b._faltaDica?.remove(); b._faltaDica = null; return; }
+  if (!b._faltaDica) {
+    const d = document.createElement('span'); d.className = 'falta-dica'; d.setAttribute('role', 'status');
+    const erro = b.parentElement?.querySelector(':scope > .erro-msg');
+    if (erro) erro.after(d); else b.before(d);
+    b._faltaDica = d;
+  }
+  b._faltaDica.textContent = '⚠ ' + falta;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('.travado'); if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const d = b._faltaDica; if (!d) return;
+  d.classList.remove('chamar'); void d.offsetWidth; d.classList.add('chamar');
+}, true);
 
 /* ================= BIBLIOTECA DE FONTES ================= */
 // FONTES = [{ arquivo, completo, familia, escala, padrao, origem, licenca }]
@@ -3553,9 +3608,21 @@ function criarLegenda(alvo, { orientacao, video, tutorial = false, aoMudar = () 
     desenharTemas(); desenhar(); aoMudar();
   });
   desenharFontes(); desenharTemas(); desenharCores(); desenhar();
-  return {
+  return alvo._leg = {
     desenhar,
     valor: () => ({ ativa: st.ativa, fonte: st.fonte, y: st.y, tamanho: st.tamanho, tema: st.tema, ...st.mud, maiusculas: st.maiusculas }),
+    // legenda de um perfil de canal (a do modelo aprovado: perfis.js); o que não vier fica como está
+    aplicar(c = {}) {
+      if (c.fonte && FONTES.some(f => f.arquivo === c.fonte)) st.fonte = c.fonte;
+      if (c.tema && TEMAS[c.tema]) { st.tema = c.tema; st.mud = {}; }
+      if (typeof c.maiusculas === 'boolean') st.maiusculas = c.maiusculas;
+      if (+c.tamanho) { st.tamanho = Math.round(Math.min(140, Math.max(70, +c.tamanho))); q('.leg-tam').value = st.tamanho; }
+      if (c.y !== undefined) st.y = c.y === null ? null : +c.y || null;
+      if (typeof c.ativa === 'boolean') st.ativa = c.ativa;
+      $$('.leg-ativa .chip', alvo).forEach(o => o.classList.toggle('sel', o.dataset.v === (st.ativa ? 'sim' : 'nao')));
+      $$('.leg-letras .chip', alvo).forEach(o => o.classList.toggle('sel', o.dataset.v === (st.maiusculas ? 'sim' : 'nao')));
+      desenharFontes(); desenharTemas(); desenharCores(); desenhar(); aoMudar();
+    },
     limpar() {
       Object.assign(st, { ativa: true, fonte: fontePadrao()?.arquivo || null, y: null, tamanho: 100, tema: TEMA_PADRAO, mud: {}, maiusculas: true });
       q('.leg-tam').value = 100;
@@ -3798,6 +3865,7 @@ const TR = (() => {
 const AN = (() => {
   const form = $('#tela-animado .formulario');
   let fala = 'nenhuma', visual = 'volktra', estilo = 'padrao', transicao = '', TRANSICOES = {}, PALETAS = {}, leg = null;
+  let VISUAL_PADRAO = 'volktra', perfilNome = ''; // perfilNome = perfil de canal escolhido na barra do formulário (perfis.js)
   const validar = () => { botao(); leg?.desenhar(); };
   let wc = null; // webcam por cima
   const ori = ligarOrientacao($('#a-orientacao'), $('#a-plataformas'), () => { validar(); wc?.desenhar(); });
@@ -3811,7 +3879,7 @@ const AN = (() => {
   // paletas (vêm do motor\visuais.mjs)
   async function carregarPaletas() {
     let estilosMotor = {}, excluidos = [];
-    try { const d = await (await fetch('/api/visuais')).json(); PALETAS = d.paletas; visual = d.padrao; TRANSICOES = d.transicoes || {}; estilosMotor = d.estilos || {}; excluidos = d.excluidos || []; } catch { PALETAS = {}; }
+    try { const d = await (await fetch('/api/visuais')).json(); PALETAS = d.paletas; visual = VISUAL_PADRAO = d.padrao; TRANSICOES = d.transicoes || {}; estilosMotor = d.estilos || {}; excluidos = d.excluidos || []; } catch { PALETAS = {}; }
     desenharPaletas(); desenharTransicoes(); TR.desenhar(TRANSICOES);
     adicionarEstilos(estilosMotor, excluidos);
     marcarMusica($('#a-musica'), MUSICA_DO_ESTILO[estilo] || ''); // a música do estilo marcado (padrão: Explicativo)
@@ -3857,10 +3925,31 @@ const AN = (() => {
     estilo = e;
     $$('#a-estilo .estilo-op').forEach(b => b.classList.toggle('sel', b.dataset.e === e));
     $('#a-bloco-cores').classList.toggle('escondido', e !== 'padrao' && e !== 'livre');
-    $('#a-livre-aviso').classList.toggle('escondido', e !== 'livre');
+    $('#a-livre-aviso').classList.toggle('escondido', e !== 'livre' || !!perfilNome);
+    $('#a-livre-perfil').classList.toggle('escondido', e !== 'livre' || !perfilNome);
+    if (perfilNome) $('#a-livre-perfil b').textContent = 'Livre, no padrão do perfil «' + perfilNome + '»:';
+    $('#a-momentos').classList.toggle('escondido', e !== 'livre');
+    if (e === 'livre' && !momentos.length) { momentos.push({ de: '', ate: '', texto: '' }); desenharMomentos(); }
     marcarMusica($('#a-musica'), MUSICA_DO_ESTILO[e] || '');
     desenharTransicoes();
   }
+  // estilo Livre: momentos ([de–até] o que acontece) que a IA executa à risca (pedido.momentos)
+  const momentos = [];
+  function desenharMomentos() {
+    $('#a-momentos-lista').innerHTML = momentos.map((m, i) => `<div class="pf-momento" data-i="${i}"><b>${i + 1}</b>
+      <input class="campo am-de" maxlength="8" placeholder="0:00" value="${esc(m.de)}"><span>–</span><input class="campo am-ate" maxlength="8" placeholder="0:05" value="${esc(m.ate)}">
+      <input class="campo am-txt" maxlength="400" placeholder="O que acontece (ex.: texto gigante &quot;VOCÊ ERRA ISSO&quot; com tremor)" value="${esc(m.texto)}">
+      <button class="remover" type="button" title="Tirar">✕</button></div>`).join('');
+  }
+  $('#a-momentos-lista').addEventListener('input', (ev) => {
+    const linha = ev.target.closest('.pf-momento'); if (!linha) return; const m = momentos[+linha.dataset.i];
+    if (ev.target.classList.contains('am-de')) m.de = ev.target.value; else if (ev.target.classList.contains('am-ate')) m.ate = ev.target.value; else m.texto = ev.target.value;
+  });
+  $('#a-momentos-lista').addEventListener('click', (ev) => { const b = ev.target.closest('.remover'); if (!b) return; momentos.splice(+b.closest('.pf-momento').dataset.i, 1); desenharMomentos(); });
+  $('#a-momento-add').onclick = () => {
+    const ult = momentos.at(-1); momentos.push({ de: ult?.ate || '', ate: '', texto: '' }); desenharMomentos();
+    $('#a-momentos-lista .pf-momento:last-child .am-txt')?.focus();
+  };
   // clicar de novo no estilo marcado = tira a escolha (fica Livre)
   const clicarEstilo = (id) => escolherEstilo(id === estilo && id !== 'livre' ? 'livre' : id);
   $$('#a-estilo .estilo-op').forEach(b => b.onclick = () => clicarEstilo(b.dataset.e));
@@ -3943,23 +4032,38 @@ const AN = (() => {
       musica: valorUnico($('#a-musica')) || null, plataformas: valoresMulti($('#a-plataformas')), tresD: valorUnico($('#a-tres')) || 'auto',
       legenda: fala === 'narracao' ? leg.valor() : { ativa: false },
       webcam: wc.valor(),
+      ...(estilo === 'livre' ? { momentos: momentos.filter((m) => m.texto.trim()) } : {}),
     }, [], fala === 'narracao' ? narr.item : null, materiais, poses, wc.item);
   };
   return {
     atualizarEstilos,
     async usarEstilo(id) { await atualizarEstilos(); escolherEstilo(id); $('#a-estilo')?.closest('.bloco')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     usarTransicao(id) { transicao = id; desenharTransicoes(); },
+    // perfil de canal escolhido no topo do formulário (interface\publico\perfis.js): estilo, paleta, transição e duração do canal
+    // v = padrão de vídeo do perfil (null = 'Nenhum'). O que o perfil não define volta ao padrão da tela; perfil sem estilo = Livre.
+    aplicarPerfil(v, nome = '') {
+      perfilNome = v ? nome || 'do canal' : '';
+      const temEstilo = v?.estilo && (v.estilo === 'livre' || $(`#a-estilo .estilo-op[data-e="${CSS.escape(v.estilo)}"]:not(.escondido)`));
+      escolherEstilo(temEstilo ? v.estilo : v ? 'livre' : 'padrao');
+      visual = v?.visual && PALETAS[v.visual] ? v.visual : VISUAL_PADRAO; desenharPaletas();
+      transicao = v?.transicao && TRANSICOES[v.transicao] ? v.transicao : ''; desenharTransicoes(); TR.marcar(transicao);
+      escolherUnico($('#a-duracao'), v?.duracao || 'auto');
+      validar();
+    },
     limpar() {
       transicao = ''; desenharTransicoes(); TR.marcar(''); wc.limpar();
       narr.limpar(); materiais.forEach(m => URL.revokeObjectURL(m.url)); materiais.length = 0; desenharMateriais();
-      poses.forEach(m => URL.revokeObjectURL(m.url)); poses.length = 0; desenharPoses(); escolherEstilo('padrao');
+      poses.forEach(m => URL.revokeObjectURL(m.url)); poses.length = 0; desenharPoses(); momentos.length = 0; desenharMomentos(); escolherEstilo('padrao');
       $('#a-titulo').value = ''; $('#a-roteiro').value = ''; $('#a-titulo').dispatchEvent(new Event('input'));
       $('#a-chamada').value = '';
       fala = 'nenhuma'; $$('#a-fala .opcao').forEach(o => o.classList.toggle('sel', o.dataset.v === 'nenhuma'));
       $('#a-bloco-narracao').classList.add('escondido');
       $$('#a-plataformas .chip').forEach(o => o.classList.remove('sel'));
       ori.escolher('vertical'); leg.limpar();
-      escolherUnico($('#a-duracao'), 'auto'); validar();
+      escolherUnico($('#a-duracao'), 'auto');
+      const sp = form.querySelector('.sel-perfil'); // o perfil continua escolhido na barra: o formulário limpo volta ao padrão dele
+      if (sp?.value) sp.dispatchEvent(new Event('change'));
+      validar();
     },
   };
 })();
@@ -4033,7 +4137,12 @@ const V = (() => {
     $('#v-resultado').classList.add('escondido'); parar();
     desenharArquivo(); botao();
   });
-  const botao = () => { $('#v-aprimorar').disabled = st.ocupado || !(st.arquivo || st.id); $('#v-erro').textContent = ''; };
+  const botao = () => {
+    const b = $('#v-aprimorar');
+    travarBotao(b, st.ocupado || st.arquivo || st.id ? null : 'Escolha o áudio da narração (passo 1).');
+    b.disabled = st.ocupado; $('#v-erro').textContent = '';
+  };
+  queueMicrotask(() => { try { botao(); } catch {} }); // já mostra o que falta quando a tela abre
 
   // ----- aprimorar -----
   function ajustes() {
@@ -4319,7 +4428,7 @@ const R = (() => {
   const pj = async (url, op = {}) => { const r = await fetch(url, op); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || 'Não consegui falar com o VolktraEditor.'); return j; };
   function resumo() {
     const p = perfis.find((x) => x.id === $('#r-perfil').value), el = $('#r-perfil-resumo');
-    $('#r-perfil-editar').disabled = !p;
+    $('#r-perfil-editar').disabled = !p;  $('#r-perfil-editar').title = p ? '' : 'Escolha um perfil primeiro.';
     el.classList.toggle('escondido', !p);
     if (p) el.innerHTML = `<b>${esc(p.nome)}</b>${p.canal ? ' · ' + esc(p.canal) : ''}<br>${p.modelos.length} roteiro${p.modelos.length === 1 ? '' : 's'}-modelo: ${esc(p.modelos.map((m) => m.nome).join(' · ') || 'nenhum (só regras)')}`;
   }
@@ -4409,7 +4518,7 @@ const R = (() => {
     finally { $('#rp-salvar').disabled = false; }
   };
   $('#rp-apagar').onclick = async () => {
-    if (!editando?.id || !confirm(`Apagar o perfil "${$('#rp-nome').value}" e os roteiros-modelo dele?`)) return;
+    if (!editando?.id || !confirm(`Apagar o perfil "${$('#rp-nome').value}"? Ele também é o perfil de canal dos vídeos (regras, arquivos fixos e modelo vão junto para a Lixeira).`)) return;
     try { await pj('/api/roteiro/perfis/' + editando.id + '/apagar', { method: 'DELETE' }); fecharPerfil(); await carregarPerfis(''); }
     catch (e) { $('#rp-erro').textContent = e.message; }
   };
@@ -4441,9 +4550,10 @@ const B = (() => {
   const b = { lista: [], timer: null };
   const validar = () => {
     const f = !slug($('#b-titulo').value) ? 'Dê um nome para o estilo.' : !videos.itens.length ? 'Anexe pelo menos um vídeo de exemplo.' : null;
-    $('#b-enviar').disabled = !!f; $('#b-enviar').title = f || ''; $('#b-erro').textContent = '';
+    travarBotao($('#b-enviar'), f); $('#b-erro').textContent = '';
     return f;
   };
+  queueMicrotask(() => { try { validar(); } catch {} }); // já mostra o que falta quando a tela abre
   const videos = criarListaVideos($('#b-soltar'), $('#b-lista'), { semAvisos: true, aoMudar: validar });
   $('#b-titulo').addEventListener('input', () => { $('#b-pasta').innerHTML = `Pasta: ${esc(PROJ_TXT)}<b>estilo-${slug($('#b-titulo').value) || '…'}</b>`; validar(); });
   const subir = (id, item) => new Promise((ok, falha) => {
@@ -4846,11 +4956,12 @@ async function carregarLista() {
       const sec = acoes.filter(a => a.includes('botao fantasma'));
       if (sec.length % 2) { const i = acoes.lastIndexOf(sec.at(-1)); acoes[i] = acoes[i].replace('botao fantasma', 'botao fantasma largo'); }
       const rodape = [`<button onclick="fetch('/api/projetos/${p.id}/abrir',{method:'POST'})" title="Abrir a pasta deste vídeo no Finder">📁 Abrir pasta</button>`];
+      if (p.editado && !['cortes', 'carrossel'].includes(p.tipo) && !p.perfilCanal) rodape.push(`<button onclick="PF.criarDeVideo('${p.id}', ${esc(JSON.stringify(p.titulo))})" title="Este vídeo ficou bom? Vira o padrão de um canal: a IA estuda como ele foi feito e os ajustes que você pediu">⭐ Virar perfil</button>`);
       if (!ocupado) rodape.push(`<button class="excluir" onclick="excluirProjeto('${p.id}')" title="${p.tipo === 'cortes' ? 'Excluir só os cortes (mantém o vídeo longo) ou tudo' : 'Apagar este vídeo e a pasta dele (vai para a Lixeira)'}">🗑 Excluir</button>`);
       return `<div class="cartao">
         <span class="status ${p.status}">${p.status === 'na-fila' && p.posicaoFila ? `Na fila (${p.posicaoFila}º)` : NOME_STATUS[p.status] || p.status}</span>
         <h3>${esc(p.titulo)}</h3>
-        <div class="meta">${p.pasta}<br>${p.formato ? NOME_FORMATO[p.formato] + ' · ' : ''}${p.tipo === 'carrossel' ? '' : p.orientacao === 'horizontal' ? 'Horizontal 16:9 · ' : 'Vertical 9:16 · '}${p.tipo === 'cortes' ? (p.pecas.length ? p.pecas.length + ' corte(s)' : p.videos.length + ' vídeo(s) longo(s)') : p.tipo === 'carrossel' ? (p.pecas.length ? p.pecas.length + ' slide(s)' : 'post em imagens') : p.formato === 'animado' ? (p.materiais ? p.materiais + ' material(is)' : 'feito do zero') : p.videos.length + ' vídeo(s)'} · ${new Date(p.criadoEm).toLocaleDateString('pt-BR')}</div>
+        <div class="meta">${p.pasta}<br>${p.formato ? NOME_FORMATO[p.formato] + ' · ' : ''}${p.tipo === 'carrossel' ? '' : p.orientacao === 'horizontal' ? 'Horizontal 16:9 · ' : 'Vertical 9:16 · '}${p.tipo === 'cortes' ? (p.pecas.length ? p.pecas.length + ' corte(s)' : p.videos.length + ' vídeo(s) longo(s)') : p.tipo === 'carrossel' ? (p.pecas.length ? p.pecas.length + ' slide(s)' : 'post em imagens') : p.formato === 'animado' ? (p.materiais ? p.materiais + ' material(is)' : 'feito do zero') : p.videos.length + ' vídeo(s)'} · ${new Date(p.criadoEm).toLocaleDateString('pt-BR')}${p.perfilNome ? ` · ⭐ ${esc(p.perfilNome)}` : ''}</div>
         ${p.aovivo ? `<div class="av-linha ${p.aovivo.status}"><span class="ponto-vivo"></span>${AV.resumo(p.aovivo)}</div>` : ''}
         ${ocupado ? `<div class="andamento"><div class="girando"></div><span>${esc(resumirEtapa(p.ultimaEtapa || 'Começando…'))}</span></div>` : ''}
         <div class="cartao-fim"><div class="botoes">${acoes.join('')}</div><div class="cartao-rodape">${rodape.join('')}</div></div>
@@ -5002,38 +5113,69 @@ const naLista = () => !!$('#tela-lista')?.classList.contains('ativa');
 const resumirEtapa = t => String(t).split('\n')[0].slice(0, 120);
 
 /* ================= EDITAR AGORA (o Claude edita e a tela acompanha) ================= */
-let INFO_CLAUDE = null;
+let INFO_CLAUDE = null; // GET /api/claude: a IA escolhida (Claude Code, Codex, Antigravity, Gemini CLI), as instaladas, modelos e esforços
+const textoSemIA = (I) => {
+  const x = I?.ias?.[I.ia] || { nome: 'Claude Code', conta: 'conta Claude' };
+  return `⚠ Não encontrei o ${x.nome} neste computador. Rode o "Instalar VolktraEditor.command", escolha essa IA e entre com a sua ${x.conta}`
+    + ' (ou escolha outra IA no menu lateral, em "Assistente de IA").';
+};
 async function avisoClaude(el) {
   try { INFO_CLAUDE = INFO_CLAUDE || await (await fetch('/api/claude')).json(); } catch { INFO_CLAUDE = { instalado: false }; }
   el.style.display = INFO_CLAUDE.instalado ? 'none' : '';
-  el.textContent = INFO_CLAUDE.instalado ? '' : '⚠ Não encontrei o Claude Code neste computador. Rode o "Instalar VolktraEditor.command" e entre com a sua conta Claude.';
+  el.textContent = INFO_CLAUDE.instalado ? '' : textoSemIA(INFO_CLAUDE);
 }
-// modelo e esforço do Claude: a mesma escolha em todos os seletores (.sel-modelo / .sel-esforco), lembrada neste navegador
-// e mandada ao servidor (/api/claude/escolha), que usa os dois em TUDO que pede ao Claude (inclusive o que roda sozinho)
-let MODELO = '', ESFORCO = '';
-try { MODELO = localStorage.getItem('volktra-modelo') || ''; ESFORCO = localStorage.getItem('volktra-esforco') || ''; } catch {}
+// IA, modelo e esforço: a mesma escolha em todos os seletores (.sel-ia / .sel-modelo / .sel-esforco), lembrada neste navegador
+// e mandada ao servidor (/api/claude/escolha), que usa os três em TUDO que pede à IA (inclusive o que roda sozinho)
+let IA = '', MODELO = '', ESFORCO = '';
+try { IA = localStorage.getItem('volktra-ia') || ''; MODELO = localStorage.getItem('volktra-modelo') || ''; ESFORCO = localStorage.getItem('volktra-esforco') || ''; } catch {}
 const avisarEscolhaClaude = () => fetch('/api/claude/escolha', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ modelo: MODELO, esforco: ESFORCO }) }).catch(() => {});
+  body: JSON.stringify({ ia: IA || undefined, modelo: MODELO, esforco: ESFORCO }) }).then(r => r.json()).catch(() => null);
 async function montarModelos() {
   let lista = { '': 'Padrão da conta', fable: 'Fable', opus: 'Opus — mais caprichado', sonnet: 'Sonnet — equilíbrio', haiku: 'Haiku — mais rápido, gasta menos' };
   let esforcos = { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' };
   try {
     INFO_CLAUDE = INFO_CLAUDE || await (await fetch('/api/claude')).json();
+    // a IA vale a do servidor (toda troca na tela vai para ele; o instalador também escolhe). Mudou desde a última vez = modelo e esforço dela
+    if (IA !== INFO_CLAUDE.ia) {
+      IA = INFO_CLAUDE.ia; MODELO = INFO_CLAUDE.escolha?.modelo || ''; ESFORCO = INFO_CLAUDE.escolha?.esforco || '';
+      try { localStorage.setItem('volktra-ia', IA); localStorage.setItem('volktra-modelo', MODELO); localStorage.setItem('volktra-esforco', ESFORCO); } catch {}
+    }
     if (INFO_CLAUDE.modelos) lista = INFO_CLAUDE.modelos;
     if (INFO_CLAUDE.esforcos) esforcos = INFO_CLAUDE.esforcos;
-    // neste programa ainda não escolheu nada: vale o que o servidor guardou
     let salvo = null; try { salvo = localStorage.getItem('volktra-esforco'); } catch {}
     if (salvo === null && INFO_CLAUDE.escolha) { MODELO = INFO_CLAUDE.escolha.modelo || MODELO; ESFORCO = INFO_CLAUDE.escolha.esforco || ''; }
   } catch {}
   if (!(MODELO in lista)) MODELO = '';
   if (!(ESFORCO in esforcos)) ESFORCO = '';
+  const curto = INFO_CLAUDE?.curto || 'Claude';
+  // seletor da IA (menu lateral): troca = o servidor devolve os modelos e esforços da IA nova e tudo é montado de novo
+  $$('.sel-ia').forEach(s => {
+    const ias = INFO_CLAUDE?.ias || { claude: { nome: 'Claude Code', empresa: 'Anthropic', instalado: true } };
+    s.innerHTML = Object.entries(ias).map(([v, x]) => `<option value="${esc(v)}" title="${esc(x.nome)} (${esc(x.empresa || '')})">${esc(x.nome)}${x.instalado ? '' : ' (não instalado)'}</option>`).join('');
+    s.value = IA || 'claude';
+    s.onchange = async () => {
+      IA = s.value; MODELO = ''; ESFORCO = '';
+      // os números da IA anterior não valem para a nova (a troca leva alguns segundos: o programa pergunta modelos, login e cota)
+      $$('.uso-ia').forEach(c => { c.innerHTML = '<div class="menu-titulo" style="padding:4px 0 0">Uso da conta</div><small>Carregando…</small>'; });
+      try { localStorage.setItem('volktra-ia', IA); localStorage.setItem('volktra-modelo', ''); localStorage.setItem('volktra-esforco', ''); } catch {}
+      const r = await avisarEscolhaClaude();
+      INFO_CLAUDE = r || null;
+      montarModelos();
+    };
+  });
+  $$('.tit-modelo').forEach(t => { t.textContent = `Modelo do ${curto}`; });
+  $$('.tit-esforco').forEach(t => { t.textContent = `Esforço do ${curto}`; });
+  // não instalada, ou instalada mas sem a conta conectada (conectado === false; null = não dá para saber)
+  const avisoIA = !INFO_CLAUDE ? '' : !INFO_CLAUDE.instalado ? textoSemIA(INFO_CLAUDE)
+    : INFO_CLAUDE.conectado === false ? `⚠ O ${INFO_CLAUDE.nome} não está conectado à sua conta. Abra um terminal, digite  ${INFO_CLAUDE.entrar}  e entre (ou rode o "Instalar VolktraEditor.command" de novo).` : '';
+  $$('.aviso-ia').forEach(a => { a.style.display = avisoIA ? '' : 'none'; a.textContent = avisoIA; });
   const semEsforco = INFO_CLAUDE && INFO_CLAUDE.instalado && INFO_CLAUDE.esforcoSuportado === false;
   // cada seletor de modelo ganha o de esforço do lado (o do menu lateral já está no HTML)
   $$('.sel-modelo').forEach(s => {
     if (s.closest('.lateral-modelo') || s.nextElementSibling?.classList.contains('sel-esforco')) return;
     const e = document.createElement('select');
     e.className = s.className.replace('sel-modelo', 'sel-esforco');
-    e.title = 'Esforço do Claude: mais esforço = mais caprichado, mais demorado e gasta mais';
+    e.title = 'Esforço da IA: mais esforço = mais caprichado, mais demorado e gasta mais';
     s.after(document.createTextNode(' Esforço: '), e);
   });
   const opcoes = (o) => Object.entries(o).map(([v, nome]) => `<option value="${esc(v)}">${esc(nome)}</option>`).join('');
@@ -5052,22 +5194,58 @@ async function montarModelos() {
     s.innerHTML = opcoes(esforcos);
     s.value = ESFORCO;
     s.disabled = semEsforco;
-    if (semEsforco) s.title = 'O seu Claude Code é antigo e não escolhe esforço. Rode "claude update" (ou o Instalar VolktraEditor.command) para liberar.';
+    if (semEsforco) s.title = Object.keys(esforcos).length > 1
+      ? `A versão do ${INFO_CLAUDE.nome} deste computador é antiga e não escolhe esforço. Atualize ela (ou rode o Instalar VolktraEditor.command) para liberar.`
+      : `O ${INFO_CLAUDE.nome} não deixa escolher o esforço: ele decide sozinho.`;
     s.onchange = () => { ESFORCO = s.value; guardar(); };
   });
   avisarEscolhaClaude(); // o servidor fica com a escolha deste programa (rodadas automáticas da live também usam)
+  montarUso();
 }
 montarModelos();
+
+/* ================= MOSTRADOR DE USO DA IA (menu lateral) =================
+   Quanto já foi usado da conta (Claude: janela de 5 horas e semana, medido na última tarefa; Antigravity: semana, a qualquer hora)
+   e os tokens que o VolktraEditor gastou hoje e em 7 dias (todas as IAs). GET /api/ia/uso (interface\ias.mjs → usoIA). */
+const fmtTokens = (n) => { n = +n || 0; if (n < 1000) return String(n); if (n < 1e6) return (n / 1000).toFixed(n < 10000 ? 1 : 0).replace('.', ',').replace(/,0$/, '') + ' mil'; return (n / 1e6).toFixed(1).replace('.', ',').replace(/,0$/, '') + ' mi'; };
+const quandoRenova = (t) => {
+  if (!t) return '';
+  const d = new Date(t), hoje = new Date(), hh = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === hoje.toDateString()) return `renova hoje às ${hh}`;
+  if (d.toDateString() === new Date(Date.now() + 86_400_000).toDateString()) return `renova amanhã às ${hh}`;
+  return `renova ${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${hh}`;
+};
+async function montarUso() {
+  const caixa = $('.uso-ia'); if (!caixa) return;
+  let u; try { u = await (await fetch('/api/ia/uso')).json(); } catch { return; }
+  const partes = ['<div class="menu-titulo" style="padding:4px 0 0">Uso da conta</div>'];
+  const janelas = u.conta?.janelas || [];
+  for (const j of janelas) {
+    if (j.usado == null) { partes.push(`<div class="uso-linha"><span>${esc(j.nome)}</span><b>renovou</b></div><small>aparece de novo na próxima tarefa</small>`); continue; }
+    const pct = Math.round(j.usado * 100), cls = pct >= 90 ? 'cheio' : pct >= 70 ? 'alto' : '';
+    partes.push(`<div class="uso-linha"><span>${esc(j.nome)}</span><b>${pct}% usado</b></div>`
+      + `<div class="uso-barra"><i class="${cls}" style="width:${Math.max(2, pct)}%"></i></div><small>${esc(quandoRenova(j.renova))}${j.bloqueado ? ' · limite atingido' : ''}</small>`);
+  }
+  if (janelas.length && u.conta && !u.conta.agora) partes.push(`<small>medido na última tarefa, às ${new Date(u.conta.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>`);
+  if (!janelas.length) partes.push(`<small>${u.informa ? `Aparece depois da primeira tarefa com o ${esc(u.nome)}.` : `O ${esc(u.nome)} não informa quanto sobra da conta: veja no site dele.`}</small>`);
+  const t = (x) => `${fmtTokens(x.tokens)} tokens${x.tarefas ? ` · ${x.tarefas} ${x.tarefas > 1 ? 'tarefas' : 'tarefa'}` : ''}`;
+  partes.push(`<div class="uso-linha"><span>Hoje</span><b>${t(u.hoje)}</b></div>`, `<div class="uso-linha"><span>7 dias</span><b>${t(u.semana)}</b></div>`);
+  caixa.innerHTML = partes.join('');
+  caixa.title = `Tokens = tudo que o ${u.nome} leu e escreveu nas tarefas do VolktraEditor (inclui a releitura do que já estava no cache, que pesa pouco na cota).`;
+}
+setInterval(() => { if (!document.hidden) montarUso(); }, 60_000);
 // tipo: 'video' (Editar agora / ajustar / conferir) ou 'estilo' (Importar biblioteca: criar estilo novo)
 // vídeo que já está pronto + sem ajuste = o Claude só confere se está ok (não refaz)
-async function editarAgora(id, _titulo, ajuste = '', tipo = 'video') {
-  const url = tipo === 'estilo' ? `/api/estilos/${id}/criar` : `/api/projetos/${id}/editar`;
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ajuste, modelo: MODELO }) });
+// tipo 'perfil' = a IA criando um perfil de canal (interface\perfis.mjs) · extra = { guardarNoPerfil }
+async function editarAgora(id, _titulo, ajuste = '', tipo = 'video', extra = {}) {
+  const url = tipo === 'estilo' ? `/api/estilos/${id}/criar` : tipo === 'perfil' ? `/api/perfis/${id}/gerar` : `/api/projetos/${id}/editar`;
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ajuste, modelo: MODELO, ...extra }) });
   const d = await r.json();
   if (!r.ok) { alert(d.erro || 'Não consegui começar.'); return; }
   abrirEdicao(id, tipo);
   if (naLista()) carregarLista();
   if (naBiblioteca()) B.carregar();
+  if (tipo === 'perfil') PF.carregar();
 }
 const PE = { id: null, tipo: 'video', timer: null, visto: 0 };
 const naBiblioteca = () => !!$('#tela-biblioteca')?.classList.contains('ativa');
@@ -5076,7 +5254,7 @@ const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', m
 const duracao = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`; };
 function abrirEdicao(id, tipo = 'video') {
   PE.id = id; PE.tipo = tipo; PE.visto = 0;
-  $('#pe-etapas').innerHTML = ''; $('#pe-ajuste-txt').value = '';
+  $('#pe-etapas').innerHTML = ''; $('#pe-ajuste-txt').value = ''; $('#pe-guardar-perfil input').checked = false;
   $('#m-edicao').classList.remove('escondido');
   atualizarEdicao();
 }
@@ -5086,24 +5264,31 @@ function fecharEdicao() {
   if (naLista()) carregarLista();
   if (naBiblioteca()) B.carregar();
   if ($('#tela-estilos')?.classList.contains('ativa')) EB.carregar();
+  if ($('#tela-perfis')?.classList.contains('ativa')) PF.abrir();
 }
 $('#pe-fechar').onclick = fecharEdicao;
 async function atualizarEdicao() {
   clearTimeout(PE.timer);
   const id = PE.id; if (!id) return;
-  const ehEstilo = PE.tipo === 'estilo', base = ehEstilo ? `/api/estilos/${id}` : `/api/projetos/${id}`;
+  const ehEstilo = PE.tipo === 'estilo', ehPerfil = PE.tipo === 'perfil';
+  const base = ehEstilo ? `/api/estilos/${id}` : ehPerfil ? `/api/perfis/${id}` : `/api/projetos/${id}`;
   let e; try { e = await (await fetch(`${base}/edicao`)).json(); } catch { PE.timer = setTimeout(atualizarEdicao, 3000); return; }
   if (PE.id !== id) return;
-  const proj = ehEstilo ? B.lista.find(p => p.id === id) : PROJETOS.find(p => p.id === id);
-  const temVideo = (ehEstilo ? proj?.pronto : proj?.editado) || e.status === 'pronto';
+  const proj = ehEstilo ? B.lista.find(p => p.id === id) : ehPerfil ? PF.lista().find(p => p.id === id) : PROJETOS.find(p => p.id === id);
+  const temVideo = (ehEstilo ? proj?.pronto : ehPerfil ? proj?.video?.temProposta || proj?.video?.piloto : proj?.editado) || e.status === 'pronto';
   const status = e.status || (temVideo ? 'pronto' : 'aguardando');
   const ocupado = status === 'editando' || status === 'na-fila';
-  $('#pe-titulo').textContent = (ehEstilo ? 'Estilo: ' : '') + (proj?.titulo || id);
-  $('#pe-ajuste .rotulo').textContent = ehEstilo ? 'Quer mudar alguma coisa no estilo?' : 'Quer mudar alguma coisa?';
+  $('#pe-titulo').textContent = (ehEstilo ? 'Estilo: ' : ehPerfil ? 'Perfil: ' : '') + (proj?.titulo || proj?.nome || id);
+  $('#pe-ajuste .rotulo').textContent = ehEstilo ? 'Quer mudar alguma coisa no estilo?' : ehPerfil ? 'Quer mudar alguma coisa no perfil (ou no piloto)?' : 'Quer mudar alguma coisa?';
+  $('#pe-guardar-perfil').classList.toggle('escondido', ehEstilo || ehPerfil || !proj?.perfilCanal);
+  if (proj?.perfilNome) $('#pe-guardar-perfil span').textContent = `⭐ Guardar no perfil «${proj.perfilNome}»: os próximos vídeos do canal já saem assim`;
   const st = $('#pe-status'); st.className = 'status ' + status;
   st.textContent = status === 'na-fila' && e.posicaoFila > 1 ? `Na fila (${e.posicaoFila}º) — espera o vídeo da frente` : NOME_STATUS[status] || status;
   $('#pe-tempo').textContent = (e.inicio ? `Começou às ${hora(e.inicio)} · ${duracao((e.fim || Date.now()) - e.inicio)}${e.fim ? '' : ' até agora'}` : '')
-    + (ocupado && e.previsto?.segundos ? ` · costuma levar ~${minutos(e.previsto.segundos)}` : '');
+    + (ocupado && e.previsto?.segundos ? ` · costuma levar ~${minutos(e.previsto.segundos)}` : '')
+    + (e.tokens ? ` · ${fmtTokens(e.tokens)} tokens${ocupado ? ' até agora' : ''}` : '');
+  if (PE.ocupadoAntes && !ocupado) montarUso(); // acabou: o mostrador do menu lateral já conta esta tarefa
+  PE.ocupadoAntes = ocupado;
   $('.pe-barra').className = 'pe-barra' + (ocupado ? '' : status === 'erro' ? ' falhou' : ' parada');
   $('.pe-barra').style.display = e.status ? '' : 'none';
 
@@ -5132,13 +5317,14 @@ async function atualizarEdicao() {
   const acoes = [];
   if (ocupado) acoes.push('<button class="botao fantasma" id="pe-cancelar">Cancelar edição</button>');
   else {
-    if (temVideo && ehEstilo) acoes.push(`<a class="botao fantasma" href="/estilos-importados/${id}/exemplo.mp4?baixar">Baixar exemplo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Ver exemplo</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere se o estilo está completo e funcionando (não refaz)">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
+    if (temVideo && ehPerfil) acoes.push(...(proj?.video?.piloto ? [`<button class="botao fantasma" onclick="assistirUrl('/api/perfis/${id}/midia/piloto.mp4?v=${Date.now()}','${proj?.video?.orientacao === 'horizontal' ? 'horizontal' : 'vertical'}')">▶ Ver vídeo piloto</button>`] : []), `<button class="botao fantasma" onclick="fecharEdicao(); irPara('perfis'); PF.abrir('${id}')">✔ Conferir e salvar o perfil</button>`, '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
+    else if (temVideo && ehEstilo) acoes.push(`<a class="botao fantasma" href="/estilos-importados/${id}/exemplo.mp4?baixar">Baixar exemplo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Ver exemplo</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere se o estilo está completo e funcionando (não refaz)">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
     else if (temVideo && proj && temPecas(proj)) acoes.push(`<button class="botao fantasma" onclick="abrirPecas('${id}')">${proj.tipo === 'cortes' ? '▶ Ver cortes' : '🖼 Ver slides'}</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere o resultado e o pedido. Só refaz se achar problema.">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
     else if (temVideo) acoes.push(`<a class="botao fantasma" href="/projetos/${id}/legenda.srt?baixar">Baixar legenda .srt</a>`, `<a class="botao fantasma" href="/projetos/${id}/video_editado.mp4?baixar">Baixar vídeo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Assistir</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere formato, volume, legenda e o pedido. Só refaz se achar problema.">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
-    if (status === 'erro' || (!temVideo && status === 'aguardando')) acoes.push(`<button class="botao" id="pe-de-novo">${status === 'erro' ? 'Tentar de novo' : ehEstilo ? '✨ Criar estilo agora' : '✨ Editar agora'}</button>`);
+    if (status === 'erro' || (!temVideo && status === 'aguardando')) acoes.push(`<button class="botao" id="pe-de-novo">${status === 'erro' ? 'Tentar de novo' : ehEstilo ? '✨ Criar estilo agora' : ehPerfil ? '✨ Criar perfil agora' : '✨ Editar agora'}</button>`);
   }
   $('#pe-acoes').innerHTML = acoes.join('');
-  $('#pe-cancelar') && ($('#pe-cancelar').onclick = async () => { if (confirm(ehEstilo ? 'Cancelar a criação deste estilo?' : 'Cancelar a edição deste vídeo?')) { await fetch(`${base}/cancelar`, { method: 'POST' }); atualizarEdicao(); } });
+  $('#pe-cancelar') && ($('#pe-cancelar').onclick = async () => { if (confirm(ehEstilo ? 'Cancelar a criação deste estilo?' : ehPerfil ? 'Cancelar a criação deste perfil?' : 'Cancelar a edição deste vídeo?')) { await fetch(`${base}/cancelar`, { method: 'POST' }); atualizarEdicao(); } });
   $('#pe-assistir') && ($('#pe-assistir').onclick = () => {
     if (ehEstilo) return assistirUrl(`/estilos-importados/${id}/exemplo.mp4?v=${proj?.versao || Date.now()}`, 'vertical');
     const p = PROJETOS.find(x => x.id === id); assistir(id, p?.orientacao || 'vertical');
@@ -5148,27 +5334,18 @@ async function atualizarEdicao() {
   $('#pe-enviar-ajuste') && ($('#pe-enviar-ajuste').onclick = () => {
     const txt = $('#pe-ajuste-txt').value.trim();
     if (!txt) { $('#pe-ajuste-txt').focus(); $('#pe-ajuste-txt').placeholder = 'Escreva aqui o que você quer mudar…'; return; }
-    editarAgora(id, null, txt, PE.tipo);
+    const guardar = !$('#pe-guardar-perfil').classList.contains('escondido') && $('#pe-guardar-perfil input').checked;
+    editarAgora(id, null, txt, PE.tipo, guardar ? { guardarNoPerfil: true } : {});
   });
   if (ocupado) PE.timer = setTimeout(atualizarEdicao, 1500);
   else if (e.status === 'pronto' && ehEstilo && !proj?.pronto) B.carregar().catch(() => {});
-  else if (e.status === 'pronto' && !ehEstilo && !proj?.editado) carregarLista().catch(() => {}); // atualiza o "Assistir"
+  else if (e.status === 'pronto' && ehPerfil && !proj?.video?.temProposta && !proj?.video?.piloto) PF.carregar().then(() => atualizarEdicao()).catch(() => {});
+  else if (e.status === 'pronto' && !ehEstilo && !ehPerfil && !proj?.editado) carregarLista().catch(() => {}); // atualiza o "Assistir"
 }
 async function atualizarContador() {
   try { $('#contador').textContent = (await (await fetch('/api/projetos')).json()).length; } catch {}
 }
-// previsão da edição do Claude: mediana das últimas edições do mesmo tipo neste PC (projetos/historico-claude.json)
 const minutos = (s) => s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(10, Math.round(s / 10) * 10)} s`;
-async function mostrarPrevisto(id, el, ajuste = false) {
-  if (!el) return; el.textContent = '';
-  try {
-    const p = await (await fetch(`/api/projetos/${id}/previsto${ajuste ? '?ajuste=1' : ''}`)).json();
-    if (!p.n || !p.segundos) return;
-    el.innerHTML = `⏱ Pelas suas últimas ${p.n > 1 ? p.n + ' edições' : 'edição'} deste tipo, leva <b>~${minutos(p.segundos)}</b>`
-      + (p.turnos ? ` · ~${p.turnos} passos do Claude` : '')
-      + (p.custo ? ` · custo equivalente na API ~US$ ${p.custo.toFixed(2)} <span title="Num plano Pro/Max isso não é cobrado à parte: sai da cota de uso da sua conta.">(no plano Pro/Max, sai da sua cota)</span>` : '');
-  } catch { }
-}
 function assistir(id, orientacao) {
   const v = PROJETOS.find(p => p.id === id)?.versao || Date.now(); // muda depois de um ajuste (não pega o vídeo velho do cache)
   assistirUrl(`/projetos/${id}/video_editado.mp4?v=${v}`, orientacao);
@@ -5194,6 +5371,7 @@ fetch('/api/info').then(r => r.json()).then(d => {
 <script src="/cenas.js"></script>
 <script src="/midia.js"></script>
 <script src="/cenas-usuario.js"></script>
+<script src="/perfis.js"></script>
 <script src="/tema.js"></script>
 </body>
 </html>

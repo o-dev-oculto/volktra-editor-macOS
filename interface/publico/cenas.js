@@ -220,6 +220,7 @@ const CE = (() => {
   function rodape() {
     const n = hist.length, j = E.job;
     $c('#ce-aplicar').disabled = !n || !!j?.rodando; $c('#ce-descartar').disabled = !n;
+    $c('#ce-aplicar').title = j?.rodando ? 'Espere terminar o que está rodando.' : n ? '' : 'Mude alguma cena primeiro.';
     if (j?.rodando) return;
     $c('#ce-status').textContent = n ? `${n} alteração(ões) não aplicada(s)` : 'Sem alterações';
     const e = $c('#ce-estimativa');

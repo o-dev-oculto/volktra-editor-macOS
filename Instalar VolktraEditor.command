@@ -61,29 +61,60 @@ fi
 # os atalhos .command precisam da permissão de "executável" (o .zip do GitHub não guarda)
 chmod +x ./*.command exemplos/*/*.command 2>/dev/null
 
-# ---------------------------------------------------------------- Claude Code
+# ---------------------------------------------------------------- assistente de IA (quem monta a edição)
 echo ""
-echo " [2/3] Conferindo o Claude Code..."
-if ! command -v claude >/dev/null 2>&1; then
-  echo " O Claude Code não está instalado. É ele que monta a edição dos vídeos"
-  echo " (precisa de uma conta Claude com assinatura Pro ou Max)."
-  if sim "Instalar o Claude Code agora (instalador oficial da Anthropic)?"; then
-    curl -fsSL https://claude.ai/install.sh | bash
-    export PATH="$HOME/.local/bin:$PATH"
+echo " [2/3] Assistente de IA (é ele que monta a edição dos vídeos)"
+echo ""
+echo "    1 - Claude Code  (Anthropic)  - conta Claude Pro ou Max   [recomendado]"
+echo "    2 - Codex        (OpenAI)     - conta ChatGPT"
+echo "    3 - Antigravity  (Google)     - conta Google"
+echo "    4 - Gemini CLI   (Google)     - conta Google"
+echo "    5 - Pular (escolho depois, no programa)"
+echo ""
+IA=""
+while :; do
+  read -r -p " Qual IA você quer usar? Digite o número: " r || r=5   # sem terminal = pula
+  case "$r" in
+    1) IA=claude; IA_CMD=claude; IA_NOME="Claude Code"; IA_ENTRAR="claude auth login" ;;
+    2) IA=codex; IA_CMD=codex; IA_NOME="Codex"; IA_ENTRAR="codex login" ;;
+    3) IA=antigravity; IA_CMD=agy; IA_NOME="Antigravity"; IA_ENTRAR="agy login" ;;
+    4) IA=gemini; IA_CMD=gemini; IA_NOME="Gemini CLI"; IA_ENTRAR="gemini" ;;
+    5) ;;
+    *) echo " Digite um número de 1 a 5."; continue ;;
+  esac
+  break
+done
+if [ -n "$IA" ]; then
+  # tudo vai para ~/.local/bin, sem pedir senha (Claude Code e Antigravity: instalador oficial; Codex e Gemini CLI: npm do usuário)
+  if command -v "$IA_CMD" >/dev/null 2>&1; then
+    echo " $IA_NOME já está instalado."
+  elif sim "O $IA_NOME não está instalado. Instalar agora (instalador oficial)?"; then
+    case "$IA" in
+      claude) curl -fsSL https://claude.ai/install.sh | bash ;;
+      antigravity) curl -fsSL https://antigravity.google/cli/install.sh | bash ;;
+      codex) npm install -g --prefix "$HOME/.local" @openai/codex --no-audit --no-fund --loglevel=error ;;
+      gemini) npm install -g --prefix "$HOME/.local" @google/gemini-cli --no-audit --no-fund --loglevel=error ;;
+    esac
+    hash -r
+  fi
+  if command -v "$IA_CMD" >/dev/null 2>&1; then
+    # entrar na conta: já conectado = só avisa; senão abre o login da própria IA (navegador) e confere de novo
+    node motor/entrar-ia.mjs --ia "$IA"
+  else
+    echo " O $IA_NOME não está disponível neste terminal. Depois de tudo, abra um terminal novo e digite  $IA_ENTRAR"
+    echo " para entrar com a sua conta (ou rode este instalador de novo)."
   fi
 fi
 
 # ---------------------------------------------------------------- conferência final + modelos do Whisper
 echo ""
 echo " [3/3] Conferindo tudo e baixando os modelos de reconhecimento de fala..."
-node motor/instalar.mjs || erro
+node motor/instalar.mjs ${IA:+--ia "$IA"} || erro
 
 echo ""
 echo " Pronto! Para abrir: dois cliques no VolktraEditor da Mesa (ou em \"Abrir VolktraEditor.command\")."
-if command -v claude >/dev/null 2>&1; then
-  echo " Se for a primeira vez com o Claude Code, abra o Terminal nesta pasta,"
-  echo " digite  claude  e entre com a sua conta Claude."
-fi
+echo " Para trocar de IA depois: no programa, menu lateral, \"Assistente de IA\""
+echo " (a IA nova precisa estar instalada: rode este instalador de novo e escolha ela)."
 pausar
 exit 0
 }

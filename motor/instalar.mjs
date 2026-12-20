@@ -109,8 +109,8 @@ else {
   }
 }
 
-// ------------------------------------------------------------------ 6. Claude Code (é ele quem monta a edição)
-etapa('6. Claude Code');
+// ------------------------------------------------------------------ 6. Assistente de IA (é ele quem monta a edição)
+etapa('6. Assistente de IA');
 // o instalador oficial às vezes não põe %USERPROFILE%\.local\bin no PATH do Windows: aí o claude fica instalado mas
 // "não é reconhecido como comando". Acrescenta a pasta no PATH do usuário (de vez, sem precisar de administrador).
 if (WINDOWS && PASTA_CLAUDE && fs.existsSync(path.join(PASTA_CLAUDE, 'claude.exe'))) {
@@ -142,9 +142,18 @@ if (!WINDOWS && fs.existsSync(EXE_CLAUDE)) {
     catch { aviso(`Não consegui pôr a pasta do Claude Code no PATH. Se o comando "claude" não for reconhecido, acrescente esta linha ao ${perfil}: ${linha}`); }
   }
 }
-const cl = spawnSync('claude', ['--version'], { shell: true, encoding: 'utf8' });
-if (cl.status === 0 && /\d+\.\d+/.test(cl.stdout)) ok(`Claude Code ${cl.stdout.trim()}`);
-else aviso('Claude Code não encontrado. Sem ele dá para usar a interface e o aprimorador de voz, mas não editar os vídeos.');
+// assistente de IA: --ia <claude|codex|antigravity|gemini> (o instalador pergunta) passa a valer no programa
+{
+  const { IAS, adaptador, versaoIA, escolha, salvarEscolha } = await import('../interface/ias.mjs');
+  const i = process.argv.indexOf('--ia'), pedida = i > 0 ? String(process.argv[i + 1] || '') : '';
+  if (pedida && IAS.includes(pedida)) salvarEscolha({ ia: pedida });
+  const ia = escolha().ia;
+  for (const id of IAS) {
+    const v = versaoIA(id), A = adaptador(id);
+    if (v.ok) ok(`${A.nome} ${v.versao}${id === ia ? '  ← IA escolhida' : ''}`);
+    else if (id === ia) aviso(`${A.nome} (a IA escolhida) não foi encontrado. Sem ele dá para usar a interface e o aprimorador de voz, mas não editar os vídeos. Rode o instalador de novo e escolha uma IA.`);
+  }
+}
 
 // ------------------------------------------------------------------ 7. Atalho (abre como programa, em janela própria)
 etapa(MAC ? '7. Atalho na Mesa (VolktraEditor.app)' : '7. Atalho na Área de Trabalho');

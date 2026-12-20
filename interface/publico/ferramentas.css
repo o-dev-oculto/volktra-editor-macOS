@@ -398,3 +398,34 @@
 .cu-exemplo code { word-break: break-all; }
 .cu-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
 .cu-acoes .perigo:hover { color: var(--vermelho); border-color: rgba(255, 77, 77, .4); }
+
+/* ---------- Perfis de canal (perfis.js) ---------- */
+.pf-barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--verde-borda); background: var(--verde-fundo); }
+.pf-barra label { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13.5px; }
+.pf-barra .campo { width: auto; min-width: 220px; padding: 8px 10px; }
+.pf-barra-resumo { flex: 1; color: var(--texto-2); font-size: 12.5px; min-width: 200px; }
+.pf-barra .ver-tr { font-size: 12.5px; cursor: pointer; }
+.pf-topo { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+.pf-lista { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }
+.pf-proposta { margin-bottom: 16px; padding: 14px 16px; border-radius: 12px; border: 1px dashed var(--verde-borda); background: var(--verde-fundo); }
+.pf-resumo-ia { white-space: pre-wrap; color: var(--texto-2); font-size: 13px; margin: 8px 0 0; max-height: 180px; overflow-y: auto; }
+.pf-linha { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.pf-linha .campo { flex: 1; min-width: 160px; }
+.pf-regras { display: flex; flex-direction: column; gap: 6px; }
+.pf-regra { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--linha); background: rgba(255,255,255,.02); }
+.pf-regra > b { color: var(--verde); min-width: 18px; }
+.pf-regra span { flex: 1; font-size: 13.5px; }
+.pf-regra small { display: block; color: var(--texto-3); font-size: 11.5px; margin-top: 2px; }
+.pf-regra.sugerida { border-style: dashed; border-color: var(--verde-borda); cursor: pointer; }
+.pf-regra .remover { position: static; }
+.pf-modelo { font-size: 13px; color: var(--texto-2); }
+.pf-refs .arquivo { margin-top: 6px; }
+.pf-janela { width: min(860px, calc(100vw - 32px)); }
+.pf-rolagem { overflow-y: auto; min-height: 0; padding-right: 4px; }
+.pf-devideo { margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: var(--verde-fundo); border: 1px solid var(--verde-borda); font-size: 13px; }
+.pf-momentos .remover { position: static; }
+.pf-momento { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.pf-momento > b { min-width: 18px; color: var(--verde); font-size: 12px; }
+.pf-momento .am-de, .pf-momento .am-ate { width: 64px; flex: none; text-align: center; padding: 8px 6px; }
+.pf-momento .am-txt { flex: 1; }
+.pf-momento > span { color: var(--texto-3); }

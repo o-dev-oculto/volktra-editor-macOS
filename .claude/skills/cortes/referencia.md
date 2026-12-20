@@ -109,6 +109,4 @@ nem recorte do vídeo deitado). Código: `motor\cortes-animado.mjs` + `motor\cor
   `"legenda": { "trechos": [[ini, fim]] }` (tempo do CORTE, somado trecho a trecho na compilação), que entra por cima da `legenda` geral:
   copie os `legenda.trechos` do edicao.json da origem (onde ela só mostrava legenda sobre vídeo/gravação) convertidos para o corte.
 - O `cortes.mjs` desenha cada trecho com `animado.mjs --orientacao vertical --trecho a-b` (~1,3 s de espera por segundo de corte) e
-  junta o som do `longo.mp4`. No mundo de blocos a câmera fica no mesmo lugar do vídeo deitado e só a lente fecha (`zoomVertical`
-  2,2 = mostra ~1/2,2 da largura do plano aberto; close fecha menos). Prévia de um quadro: `animado.mjs --pasta <origem>
-  --orientacao vertical --zoom-vertical 2.2 --t SEG`.
+  junta o som do `longo.mp4`. Prévia de um quadro: `animado.mjs --pasta <origem> --orientacao vertical --t SEG`.

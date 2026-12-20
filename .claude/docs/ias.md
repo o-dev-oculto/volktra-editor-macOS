@@ -1,0 +1,88 @@
+# Assistentes de IA (Claude Code, Codex, Antigravity, Gemini CLI)
+
+O usuário escolhe QUAL IA faz o trabalho do programa: no instalador (pergunta 1–5) ou no menu lateral ("Assistente de IA").
+Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da live), estilos, cenas, roteiro, YouTube, mesclar atualização.
+
+## Onde fica
+- **`interface\ias.mjs`**: um ADAPTADOR por IA (comando, como instalar/entrar, modelos, esforços, argumentos do modo "agente" e do
+  modo "pergunta", e a leitura do andamento em JSON linha a linha) + a escolha guardada (`projetos\claude-escolha.json`:
+  `{ ia, modelo, esforco }`) + `rodarIA()` (chama e devolve eventos num formato único) + `traduzirErroIA()`.
+- `interface\edicao-claude.mjs` (agente) e `interface\roteiro-claude.mjs` → `perguntarClaude()` (pergunta) só usam o `rodarIA`.
+  IA nova = um adaptador novo no `ias.mjs`; o resto do programa não muda.
+- Rotas: `GET /api/claude` (IA escolhida, as instaladas, modelos e esforços dela) e `POST /api/claude/escolha { ia?, modelo?, esforco? }`.
+  Trocar de IA zera modelo e esforço. Modelo de outra IA mandado por uma tela antiga é ignorado (`resolver`).
+- Instalador: `Instalar VolktraEditor.command` pergunta a IA, instala se faltar, roda **`motor\entrar-ia.mjs --ia <id>`** e chama
+  `motor\instalar.mjs --ia <id>`. O `entrar-ia` confere se a conta já está conectada (`conectadoIA`: `claude auth status`,
+  `codex login status`, `agy login --status`; Gemini = `~/.gemini/oauth_creds.json` ou `GEMINI_API_KEY`) e, se não
+  estiver, abre o login da própria IA nesta janela (`claude auth login`, `codex login`, `agy login`; Gemini abre e pede /quit) e confere de novo.
+  O menu lateral avisa se a IA escolhida está instalada mas sem conta conectada (`conectado: false` no `GET /api/claude`).
+
+## Instalar no Mac
+- Tudo vai para **`~/.local/bin`**, sem pedir senha: Claude Code (`curl -fsSL https://claude.ai/install.sh | bash`), Antigravity
+  (`curl -fsSL https://antigravity.google/cli/install.sh | bash`), Codex e Gemini CLI (`npm install -g --prefix "$HOME/.local" <pacote>`).
+  O `motor/plataforma.mjs` põe `~/.local/bin` no PATH do programa e o `instalar.mjs` acrescenta no `~/.zshrc`/`~/.bashrc`.
+- O comando de instalar de cada IA (`instalar` do adaptador) sai do `NPM_G()`/`INSTALADOR()` do `ias.mjs`, conforme o sistema.
+- Cancelar: a IA roda num grupo de processos próprio (`detached`) e o `pararIA` encerra o grupo inteiro (`matarArvore`).
+
+## Mostrador de uso (tokens e cota)
+- Menu lateral, abaixo do esforço ("Uso da conta", `GET /api/ia/uso` → `usoIA()`): quanto já foi usado da conta e os tokens que o
+  VolktraEditor gastou hoje e em 7 dias com a IA escolhida. Atualiza ao abrir, ao trocar de IA, a cada 1 min e quando uma edição termina.
+- Quanto sobra da conta: **Claude** manda a cada tarefa (`rate_limit_event`: janela de 5 horas e semana; mostra "medido na última
+  tarefa"); **Antigravity** responde quando pergunta (`agy usage --json`, semana, cache 2 min, não gasta cota); **Codex e Gemini CLI**
+  não informam (o mostrador diz isso). Janela que já renovou desde a medição aparece como "renovou".
+- Tokens = entrada + cache (releitura, barata) + saída, somados ao vivo na tarefa (evento `tokens` do `rodarIA`) e trocados pelo total
+  que a IA manda no fim. Guardados em `projetos\uso-ia.json` (por dia e por IA, 90 dias). A janela de acompanhar a edição mostra os
+  tokens da tarefa ("até agora" enquanto roda) e a previsão mostra a mediana das edições do mesmo tipo **da mesma IA**.
+
+## Planos grátis (para testar sem pagar)
+- **Antigravity**: plano individual grátis com cota semanal (conta Google pessoal). É o caminho para testar de graça.
+- **Gemini CLI**: o login grátis com conta Google pessoal acabou (o Google mandou esses usuários para o Antigravity CLI);
+  só com chave grátis da API do Gemini (Google AI Studio, poucos pedidos por dia, modelo Flash) em `GEMINI_API_KEY`.
+- **Codex**: precisa de plano do ChatGPT; no grátis o acesso pelo terminal não é garantido.
+
+## Regras e skills para todas as IAs
+- **Fonte única: `CLAUDE.md` + `.claude\skills\`** (o Claude Code só acha as skills lá; o pacote, a atualização e o "Importar
+  biblioteca" já mexem nesses arquivos). Nada é copiado para outro lugar à mão.
+- **`AGENTS.md`** (pasta principal) é o que Codex, Antigravity e Gemini CLI leem sozinhos ao abrir na pasta. Curto de propósito
+  (o Antigravity corta arquivo de regras grande; o CLAUDE.md não caberia): manda ler o CLAUDE.md, explica o que muda (nomes de
+  ferramenta, "o Claude" = você, olhar as folhas .png de verdade) e lista as skills com o caminho de cada SKILL.md.
+  **Gerado por `node motor\agentes.mjs`** (o `empacotar.mjs` roda antes de montar o pacote; `--conferir` diz se está em dia).
+  Não rodar no PC do cliente: mudar o AGENTS.md lá vira "conflito" na atualização.
+- As skills já estão no formato padrão aberto de Agent Skills (pasta + `SKILL.md` com `name`/`description`), o mesmo que o Codex e
+  o Antigravity usam, só que eles procuram em `.agents\skills\`. Por isso o AGENTS.md diz onde estão. Se um dia precisar que elas
+  apareçam como skill de verdade nessas IAs: uma junção `.agents\skills` → `.claude\skills` criada pelo instalador (sem copiar).
+- Pelo "Editar agora" o pedido ainda começa com o `PREAMBULO_OUTRAS` (o mesmo recado do AGENTS.md), caso a IA não leia o AGENTS.md.
+
+## Como cada uma roda (sem janela)
+| IA | Comando | Agente | Pergunta | Andamento |
+|---|---|---|---|---|
+| Claude Code | `claude -p` | `--permission-mode acceptEdits` + lista fechada de ferramentas (só node) | `--tools ""` | stream-json |
+| Codex | `codex exec --json -` | `--sandbox workspace-write` + rede liberada (render fala com 127.0.0.1) | `--sandbox read-only --ephemeral` | JSONL (`item.*`, `turn.*`) |
+| Antigravity | `agy --input-format stream-json --output-format stream-json` | `--dangerously-skip-permissions` | sem permissões (o agy pula as ações) | `init` / `step_update` / `result` |
+| Gemini CLI | `gemini -o stream-json -p "Siga o pedido acima."` (pedido pela entrada) | `--approval-mode yolo` | `--approval-mode default` | `init` / `message` / `tool_use` / `result` |
+
+- As outras IAs **não leem o CLAUDE.md nem têm a ferramenta Skill**: no modo agente o pedido começa com um preâmbulo
+  (`PREAMBULO_OUTRAS`) mandando ler o CLAUDE.md e tratar "use a skill X" como "leia `.claude\skills\X\SKILL.md`".
+- Opção que depende da versão do programa só entra se o `--help` dele mostrar (`temOpcao`): opção desconhecida = erro e nada roda.
+- Modelos do Codex e do Antigravity vêm do próprio programa (`codex debug models`, `agy models`); sem eles, só "Padrão da conta".
+- Gemini CLI não escolhe esforço (o seletor fica desligado).
+
+## Situação
+- Claude Code: testado pelo módulo novo (pergunta e agente).
+- **Antigravity (agy 1.6.1, plano grátis "Starter Quota"): testado.** Login, modelos (`agy models`), pergunta, Roteiro e um
+  "Editar agora" completo (somente vídeo horizontal, 22 s): leu CLAUDE.md, skills e referencia.md sozinho, olhou as folhas, gerou o
+  vídeo (-14,8 LUFS, fechamento dourado), conferiu e criou o .bat em CRLF em ~2 min. O `response` do fim junta o texto da conversa
+  inteira: o resumo usa só a última mensagem (`respostaJuntaTudo`). Cota: `agy usage` (% semanal que sobra e quando renova).
+  1º login de conta nova pode dar "Account verification is required": o Google quer confirmar a conta (ou usar outra conta pessoal).
+- **Codex e Gemini CLI: escritos pela documentação oficial, AINDA NÃO RODARAM.** Roteiro do 1º teste de cada um:
+  1. instalar e entrar na conta (`codex login` / `agy login` / `gemini`); escolher no menu lateral;
+  2. Roteiro (menu Roteiro) → confere o modo pergunta e a leitura do texto ao vivo;
+  3. "Editar agora" num vídeo curto de teste → confere: lê o CLAUDE.md e as skills, roda o motor (render com navegador e ffmpeg
+     dentro do sandbox do Codex), as etapas aparecem na tela, o resultado sai e o resumo final chega;
+  4. cancelar no meio (o `matarArvore` encerra a IA e o que ela abriu).
+- Pontos a conferir no teste: nomes dos campos do JSON de cada um (`ler()` de cada adaptador), se o Codex no Windows deixa o
+  render rodar com `workspace-write`, e se o Antigravity aceita o pedido só pela entrada. Gemini e Antigravity no agente rodam sem
+  pedir aprovação (o Claude tem lista fechada): trocar por regras de permissão deles quando der.
+
+- **Versão Mac: escrita no Windows, ainda não rodou num Mac de verdade** (nem com o Claude Code). Conferir também o instalador
+  (pergunta da IA, `curl ... | bash`, `npm --prefix ~/.local`) e se o comando aparece no PATH logo depois de instalar.

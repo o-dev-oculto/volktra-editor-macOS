@@ -31,6 +31,10 @@
   Menu lateral: logo e "Ir para…" fixos em cima, `#lateral-nav` com rolagem própria, "Modelo do Claude" sempre visível embaixo.
   **Nunca pôr etiqueta "NOVO"/"novo"** em itens do menu, cartões ou botões. Item novo do menu vai dentro do `#lateral-nav` (e um apelido de busca em `APELIDOS` no tema.js). A lateral usa `overflow: clip`
   (com `hidden`, `scrollIntoView` rolava a lateral inteira e escondia a logo).
+- **Botão que ainda não pode ser usado diz o que falta**: `travarBotao(botao, 'O que falta.')` (index.html) deixa ele com cara de
+  desabilitado, mostra o aviso ao lado (`.falta-dica`) e faz o aviso tremer no clique; `travarBotao(botao, null)` libera. Formulário
+  de pedido: `prepararBotao(form, faltando)` já faz isso e confere quando a tela abre. **Nunca deixar `disabled` sem explicar**:
+  `disabled` só para "ocupado" (enviando, processando) ou com `title`/texto ao lado dizendo o motivo.
 - Layout: as telas ocupam a largura toda da área principal (sem largura máxima nem centralização). Os blocos dos formulários
   ficam dentro de `<div class="form-grade">`: a partir de 1440 px os passos andam em LINHAS na ordem (1 | 2, 3 | 4…), e os
   dois cards de cada linha ficam com a mesma altura; abaixo disso, 1 por linha. Bloco grande (legenda, estilo, roteiro
@@ -65,13 +69,14 @@
   resumo final com dúvidas/avisos e campo **"Quer mudar alguma coisa?"** (pede um ajuste = nova rodada com o pedido do usuário).
   Estado em `projetos\video-<nome>\trabalho\claude.json`. Status: `na-fila`, `editando`, `pronto`, `erro`.
   "Pronto" depende do tipo (`saidaDoPedido` no servidor): `video_editado.mp4`; cortes = `cortes\cortes.json`; carrossel = `carrossel\carrossel.json`.
-  **Modelo e esforço do Claude** (`interface\claude-escolha.mjs`): seletores no menu lateral e ao lado de todo seletor de modelo
-  (o `.sel-esforco` é criado sozinho do lado de cada `.sel-modelo`; mesma escolha em todos, lembrada no navegador). A tela manda a
-  escolha para `POST /api/claude/escolha` (ao abrir e ao trocar) → `projetos\claude-escolha.json`. **Todo `claude -p` do app** sai de
-  `argsModelo()` (edição, ajustes, cortes e rodadas automáticas da live, estilos, mesclar atualização, roteiro, YouTube):
-  modelo do pedido (vazio = o guardado) + `--effort` guardado. `MODELOS`: '' (padrão da conta), fable, opus, sonnet, haiku (apelidos =
-  sempre a versão mais nova); `ESFORCOS`: '' (padrão do modelo), low, medium, high, xhigh, max. O `--effort` só vai se o
-  `claude --help` do cliente mostrar a opção (Claude Code antigo daria erro); sem ela o seletor fica desligado com a dica de atualizar.
+  **IA, modelo e esforço** (`interface\ias.mjs`, ver `.claude\docs\ias.md`): seletor "Assistente de IA" (`.sel-ia`) no menu lateral e
+  seletores de modelo/esforço no menu lateral e ao lado de todo seletor de modelo (o `.sel-esforco` é criado sozinho do lado de cada
+  `.sel-modelo`; mesma escolha em todos, lembrada no navegador). A tela manda a escolha para `POST /api/claude/escolha` (ao abrir e ao
+  trocar) → `projetos\claude-escolha.json` (`{ ia, modelo, esforco }`). **Toda chamada de IA do app** sai de `rodarIA()` (edição, ajustes,
+  cortes e rodadas automáticas da live, estilos, mesclar atualização, roteiro, YouTube): modelo do pedido (vazio = o guardado) + esforço
+  guardado, na IA escolhida. Claude: `MODELOS` '' (padrão da conta), fable, opus, sonnet, haiku (apelidos = sempre a versão mais nova);
+  esforços '' (padrão do modelo), low, medium, high, xhigh, max. O esforço só vai se o `--help` do programa mostrar a opção (versão antiga
+  daria erro); sem ela o seletor fica desligado com a dica de atualizar.
   A edição grava `modelo`/`esforco` no claude.json (vale o escolhido na hora do pedido, mesmo esperando na fila).
   O servidor recusa estilo/transição que não conhece (servidor aberto antes de o estilo existir) em vez de trocar pelo padrão.
   **Quando rodar por esse botão não há ninguém para responder:** nunca perguntar; decidir, anotar e listar as dúvidas
@@ -83,7 +88,7 @@
 - **Menu Roteiro** (`interface\roteiro-claude.mjs`, POST `/api/roteiro`): ideia + tipo/duração/tom → `claude -p --tools ""
   --no-session-persistence` numa pasta temporária → texto (título, roteiro com tempos e "Na tela:", legenda do post, hashtags) só
   para copiar. **O roteiro não é salvo** (nem pasta, nem sessão). Um roteiro por vez; fechar a tela mata o processo.
-  **Perfis de roteiro** (`interface\roteiro-perfis.mjs`, `projetos\perfis-roteiro\<id>.json`, a atualização não mexe): nome, sobre o
+  **Perfis** (os mesmos PERFIS DE CANAL do vídeo: `interface\perfis.mjs`, `projetos\perfis\<id>\perfil.json`, ver `.claude\docs\perfis.md`; a atualização não mexe): nome, sobre o
   canal, regras e até 12 roteiros-modelo (anexar .txt/.md/.srt/.vtt ou colar; Word/PDF = copiar e colar) + as escolhas padrão
   (tipo/duração/tom/público/chamada). Com perfil, o `/api/roteiro` recebe `perfil: <id>` e o servidor lê o perfil e põe os modelos
   no pedido (os mais novos primeiro, até 60 mil letras, entre `<modelo>`; copiar o estilo, nunca o conteúdo). "⭐ Guardar no perfil"
@@ -91,6 +96,13 @@
   GET `/api/roteiro/perfis/<id>`, POST `.../<id>/modelo`, DELETE `.../<id>/apagar`. O último perfil usado volta sozinho (localStorage).
   Andamento ao vivo: `stream-json --include-partial-messages` → o servidor responde em NDJSON (`etapa`/`texto`/`fim`/`erro`)
   → janela `#m-roteiro` com etapas, cronômetro e o texto aparecendo enquanto o Claude escreve (Cancelar / Esc para).
+- **Menu Perfis de canal** (Biblioteca; `interface\perfis.mjs` + `interface\publico\perfis.js`, módulo `PF`; detalhes em `.claude\docs\perfis.md`):
+  ver/editar o padrão de cada canal; "✨ Criar perfil com a IA" (descrição + vídeos de referência/link/arquivos fixos → tarefa da IA com o
+  motor do "Editar agora", `prefixo: 'perfis\'`, acompanhada na mesma janela `#m-edicao` com `tipo 'perfil'`); "⭐ Virar perfil" no rodapé
+  dos cartões de Meus vídeos. Os formulários Editar novo vídeo, Cortes, Tutorial e Vídeo animado ganham a barra "⭐ Perfil do canal" no topo
+  (`.sel-perfil` → `pedido.perfilCanal`; escolher ajusta proporção, formato, estilo, paleta, transição, música, chamada e marca). A janela de
+  ajuste mostra a caixinha "⭐ Guardar no perfil" quando o vídeo tem perfil (`guardarNoPerfil` → `aoTerminar` do editor no servidor).
+  Vídeo animado com Livre: lista "Momentos do vídeo" (`pedido.momentos`).
 - **Menu Importar biblioteca** (`interface\biblioteca.mjs`): o usuário anexa vídeo(s) de exemplo → `projetos\estilo-<nome>\`
   (vídeos + `pedido.json` com `tipo: "estilo"`, `observacoes`) → o mesmo motor do "Editar agora" (`criarEditor(..., { prefixo: 'estilo-',
   saida: 'exemplo.mp4', prompt: promptEstilo })`) manda o Claude estudar quadro a quadro (`folha.mjs --pasta estilo-X --de <vídeo>`),

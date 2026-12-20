@@ -8,7 +8,7 @@
 Você manda o vídeo (ou só o roteiro), o VolktraEditor devolve pronto para postar:
 legenda palavra a palavra, textos que pulam, zoom, efeitos sonoros, música, cortes e thumbnail.
 
-![Versão](https://img.shields.io/badge/versão-1.1.1--mac%20(beta)-22F23C?style=for-the-badge&labelColor=000000)
+![Versão](https://img.shields.io/badge/versão-2.0.0--mac%20(beta)-22F23C?style=for-the-badge&labelColor=000000)
 ![macOS](https://img.shields.io/badge/macOS-11%2B%20·%20Apple%20Silicon%20e%20Intel-22F23C?style=for-the-badge&labelColor=000000&logo=apple&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22.13%2B-22F23C?style=for-the-badge&labelColor=000000&logo=nodedotjs&logoColor=white)
 ![Formato](https://img.shields.io/badge/formato-9%3A16%20·%201080×1920-22F23C?style=for-the-badge&labelColor=000000)
@@ -25,7 +25,7 @@ legenda palavra a palavra, textos que pulam, zoom, efeitos sonoros, música, cor
 </td>
 <td align="center" width="66%">
 <img src=".github/readme/telas/lista.jpg" alt="Tela Meus vídeos" width="100%"><br>
-<sub>Tudo numa janela só: você pede, o Claude monta a edição e o motor grava o vídeo no seu PC.</sub>
+<sub>Tudo numa janela só: você pede, a IA monta a edição e o motor grava o vídeo no seu PC.</sub>
 </td>
 </tr>
 </table>
@@ -40,6 +40,7 @@ legenda palavra a palavra, textos que pulam, zoom, efeitos sonoros, música, cor
 ## Sumário
 
 - [O que é](#o-que-é)
+- [Novidades da 2.0.0](#novidades-da-200)
 - [Veja funcionando](#veja-funcionando)
 - [O que ele faz](#o-que-ele-faz)
 - [Tour pelas telas](#tour-pelas-telas)
@@ -62,15 +63,54 @@ legenda palavra a palavra, textos que pulam, zoom, efeitos sonoros, música, cor
 ## O que é
 
 O **VolktraEditor** é um editor de vídeos **verticais (9:16)** feito para quem produz conteúdo para redes sociais
-e não quer passar horas na linha do tempo. Ele roda **inteiro no seu computador**, abre numa janela própria e usa o
-**[Claude Code](https://claude.com/claude-code)** como "editor-chefe": o Claude lê o seu pedido, escreve o roteiro de edição,
-escolhe os momentos-chave e confere o vídeo pronto antes de entregar.
+e não quer passar horas na linha do tempo. Ele roda **inteiro no seu computador**, abre numa janela própria e usa uma
+**IA de programação como "editor-chefe"**: a IA lê o seu pedido, escreve o roteiro de edição, escolhe os momentos-chave e
+confere o vídeo pronto antes de entregar. Você escolhe qual: **[Claude Code](https://claude.com/claude-code)**, **Codex**,
+**Antigravity** ou **Gemini CLI**.
 
 O trabalho pesado (reconhecer a fala, desenhar as animações, gravar quadro a quadro, mixar o áudio, codificar o MP4) é feito
 por um **motor em Node.js** que roda localmente, usando a **placa de vídeo** quando ela existe.
 
 > **Sem IA paga para gerar voz, imagem ou vídeo.** A voz é sua, os efeitos sonoros e as músicas são gerados por código,
 > e a legenda sai de um Whisper que roda offline na sua máquina.
+
+---
+
+## Novidades da 2.0.0
+
+### 🤖 Escolha a IA que monta os seus vídeos
+- O VolktraEditor deixou de depender só do Claude: agora você escolhe entre **Claude Code, Codex, Antigravity ou Gemini CLI**,
+  no instalador ou no menu lateral (**Assistente de IA**).
+- Vale para tudo que o programa pede à IA: Editar agora, ajustes, cortes, estilos, cenas, roteiro e área YouTube.
+- O **Antigravity tem plano grátis** (conta Google pessoal, com cota semanal): dá para usar o programa sem pagar IA.
+  Codex e Gemini CLI ainda estão em fase de teste.
+- O **instalador pergunta qual IA usar**, instala se faltar, confere se a conta está conectada e **abre o login sozinho**.
+  O menu lateral avisa quando a IA está instalada mas sem conta conectada.
+- O `AGENTS.md` leva as regras do projeto para Codex, Antigravity e Gemini CLI: todas as IAs editam no mesmo padrão.
+
+### ⭐ Perfis de canal
+- Menu novo **Perfis de canal**: o padrão de cada canal num lugar só (formato, visual, música e volumes, webcam e arquivos fixos,
+  regras de edição e o **vídeo modelo aprovado**).
+- **"Criar perfil com a IA"**: ela estuda a descrição, vídeos de referência, um link do YouTube ou um vídeo pronto e faz um vídeo piloto.
+- Barra **"Perfil do canal"** no topo dos formulários: escolheu o perfil, o vídeo já sai no padrão do canal.
+- **"⭐ Guardar no perfil"** no ajuste: o pedido vira regra do canal e o vídeo vira o modelo aprovado.
+- **"Virar perfil"** em Meus vídeos: um vídeo que ficou bom vira o padrão de um canal.
+- O **Roteiro** usa os mesmos perfis (os perfis de roteiro antigos são copiados sozinhos).
+- Estilo **Livre** com **"Momentos do vídeo"** feitos à risca, na ordem e no tempo, com a lista de conferência no fim.
+
+### 📊 Mostrador de uso da IA
+- O menu lateral mostra **quanto já foi usado da conta** (Claude: janela de 5 horas e semana; Antigravity: semana) e os
+  **tokens gastos hoje e em 7 dias**.
+- A janela de acompanhar a edição conta os tokens da tarefa **ao vivo**.
+
+### ⚡ Vídeo sem placa de vídeo até 10x mais rápido
+- Sem placa de vídeo, o vídeo animado e o tutorial passam a ser desenhados direto no processador e gravados num ajuste mais rápido.
+  Num teste, um vídeo animado de 90 s caiu de **~30 min para 2 min 45 s**. Com placa de vídeo, nada muda.
+
+### Outras melhorias
+- Botão que ainda não pode ser usado mostra ao lado **o que falta**, em vez de ficar apagado sem explicação.
+- A tela "Pedido salvo!" ficou mais limpa (saiu a previsão de tempo e custo).
+- Os textos da tela falam em "a IA" em vez de "o Claude", já que agora a IA é escolha sua.
 
 ---
 
@@ -133,9 +173,11 @@ Os tipos de slide: capa, texto, lista, passos, número, citação, comparação,
 | ✨ | **Vídeo animado do zero** | Só com o roteiro: títulos, listas, números que contam, gráficos, tabelas, comparações, terminal, elementos 3D… |
 | 🖼️ | **Carrossel / post** | Slides em imagem para o feed (1080×1350) ou Stories (1080×1920) + legenda do post com hashtags |
 | 🏷️ | **Thumbnail e capa** | Thumbnail do YouTube (1280×720) e capa de Reels/TikTok (1080×1920) |
-| 🧩 | **Editor de linha do tempo** | Ajuste fino depois que o vídeo ficou pronto: cortar trechos, mover textos, trocar palavra da legenda — sem o Claude |
+| 🧩 | **Editor de linha do tempo** | Ajuste fino depois que o vídeo ficou pronto: cortar trechos, mover textos, trocar palavra da legenda — sem gastar a IA |
 | 🎞️ | **Editor de cenas** | No vídeo animado: mude textos, tempos e a ordem das cenas; ao gerar, só os pedaços que mudaram são desenhados de novo |
-| 📝 | **Roteiro** | Gerador de roteiros com perfis de escrita |
+| ⭐ | **Perfis de canal** | O padrão de cada canal (formato, visual, música, webcam, regras e vídeo modelo aprovado): escolheu o perfil, o vídeo sai igual |
+| 🤖 | **Assistente de IA** | Escolha quem monta os vídeos: Claude Code, Codex, Antigravity (tem plano grátis) ou Gemini CLI — com mostrador de uso da conta |
+| 📝 | **Roteiro** | Gerador de roteiros que segue os perfis de canal |
 | 🎤 | **Gravar narração** | Teleprompter na tela para gravar a sua voz lendo o roteiro |
 | 🔊 | **Aprimorar voz** | Tira ruído, equaliza e deixa a narração no volume certo |
 | 🖼️ | **Banco de mídia** | Fotos e vídeos **livres de direitos** (Pexels, Pixabay, Openverse, Wikimedia) com o crédito anotado sozinho |
@@ -170,12 +212,12 @@ de fala**, webcam por cima e **trocar o fundo da pessoa na câmera**. Depois é 
 <img src=".github/readme/telas/lista.jpg" alt="Tela Meus vídeos">
 
 Cada projeto mostra o status (na fila, editando, pronto), o tipo e as ações: **▶ Assistir**, **🎬 Editor** / **🎬 Editor de cenas**,
-**Editar / ajustar** (pedir uma mudança ao Claude ou só conferir), **🖼 Thumbnail**, abrir a pasta e excluir (vai para a Lixeira).
-O botão **🧹 Limpar arquivos temporários** apaga só o que o motor consegue refazer.
+**Editar / ajustar** (pedir uma mudança à IA ou só conferir), **🖼 Thumbnail**, **⭐ Virar perfil** (o vídeo vira o padrão de um canal),
+abrir a pasta e excluir (vai para a Lixeira). O botão **🧹 Limpar arquivos temporários** apaga só o que o motor consegue refazer.
 </details>
 
 <details>
-<summary><b>Editor de linha do tempo</b> — ajuste fino com prévia na hora, sem gastar o Claude</summary>
+<summary><b>Editor de linha do tempo</b> — ajuste fino com prévia na hora, sem gastar a IA</summary>
 <br>
 
 <img src=".github/readme/telas/editor.jpg" alt="Editor de linha do tempo">
@@ -220,7 +262,19 @@ Janela com "PASSO N DE X", câmera que dá zoom onde está a ação, setas, cliq
 <img src=".github/readme/telas/animado.jpg" alt="Tela Vídeo animado">
 
 Os botões embaixo do roteiro (`+ Título`, `+ Número grande`, `+ Lista`, `+ Comparação`, `+ Gráfico/tabela`, `+ 3D`,
-`+ Terminal/chat`…) ajudam a dizer o que aparece em cada parte — ou deixe o Claude decidir.
+`+ Terminal/chat`…) ajudam a dizer o que aparece em cada parte — ou deixe a IA decidir. No estilo **Livre**, os
+**"Momentos do vídeo"** são feitos à risca, na ordem e no tempo que você marcar.
+</details>
+
+<details>
+<summary><b>Perfis de canal</b> — o padrão de cada canal para o roteiro e para o vídeo</summary>
+<br>
+
+Cada perfil guarda o jeito do canal: formato, proporção, visual, música e volumes, webcam e arquivos fixos (mascote, logo, vinheta),
+regras de edição e o **vídeo modelo aprovado**. Escolha o perfil na barra **"⭐ Perfil do canal"** no topo dos formulários e o vídeo
+já sai no padrão. Para criar: preencha à mão, use **"Criar perfil com a IA"** (ela estuda a descrição, vídeos de referência, um link
+do YouTube ou um vídeo pronto e faz um piloto) ou clique em **"Virar perfil"** num vídeo de Meus vídeos. No ajuste de um vídeo,
+**"⭐ Guardar no perfil"** transforma o pedido em regra do canal. Os perfis ficam em `projetos\perfis\` e a atualização nunca mexe neles.
 </details>
 
 <details>
@@ -256,7 +310,7 @@ Escolha um quadro do seu vídeo (ou uma foto), escreva o texto (`*palavra*` = co
 </details>
 
 <details>
-<summary><b>Roteiro</b> — gerador de roteiros com perfis de escrita</summary>
+<summary><b>Roteiro</b> — gerador de roteiros que segue os perfis de canal</summary>
 <br>
 
 <img src=".github/readme/telas/roteiro.jpg" alt="Tela Roteiro">
@@ -322,14 +376,14 @@ Adicione fontes do seu computador ou direto do Google Fonts (grátis para vídeo
 
 <img src=".github/readme/telas/estilos.jpg" alt="Tela Estilos de vídeo">
 
-Cada estilo é um molde: **Fazer vídeo**, **Prévia**, **Pedir ajuste** (o Claude muda o próprio estilo) ou criar uma variação.
+Cada estilo é um molde: **Fazer vídeo**, **Prévia**, **Pedir ajuste** (a IA muda o próprio estilo) ou criar uma variação.
 </details>
 
 <details>
-<summary><b>Cenas</b> — cenas novas que o Claude cria para você quando o programa ainda não tem o que você pediu</summary>
+<summary><b>Cenas</b> — cenas novas que a IA cria para você quando o programa ainda não tem o que você pediu</summary>
 <br>
 
-Pediu no roteiro do vídeo animado algo que nenhuma cena faz (ex.: *um sistema solar em 3D com a câmera girando*)? O Claude cria
+Pediu no roteiro do vídeo animado algo que nenhuma cena faz (ex.: *um sistema solar em 3D com a câmera girando*)? A IA cria
 uma **cena nova** (2D ou 3D com three.js, também na versão grátis), testa e usa no vídeo. Ela fica na pasta `cenas\` e no menu
 **Cenas**, com miniatura e vídeo de teste, e vale para todos os próximos vídeos: é só pedir de novo, ou pedir um ajuste nela.
 Quanto mais você usa, mais o programa sabe fazer do seu jeito.
@@ -341,7 +395,7 @@ Quanto mais você usa, mais o programa sabe fazer do seu jeito.
 
 <img src=".github/readme/telas/biblioteca.jpg" alt="Tela Importar biblioteca">
 
-O Claude estuda o vídeo quadro a quadro (cores, letras, ritmo, transições) e cria um **estilo de edição seu**, que aparece no Vídeo animado.
+A IA estuda o vídeo quadro a quadro (cores, letras, ritmo, transições) e cria um **estilo de edição seu**, que aparece no Vídeo animado.
 </details>
 
 ### Canais e Programa
@@ -362,7 +416,7 @@ Nada é publicado sem a sua confirmação.
 
 Dois cliques em **`Atualizar VolktraEditor.command`** (ou menu **Atualizações**): ele confere o `main` deste repositório, mostra o que mudou
 (os títulos dos commits) e atualiza. Pasta clonada com `git clone` → usa o git; pasta baixada como .zip → baixa o .zip novo do GitHub.
-Arquivos do programa que você mudou (estilos criados por você) ficam guardados em `projetos\atualizacao-…\` para o Claude trazer de volta.
+Arquivos do programa que você mudou (estilos criados por você) ficam guardados em `projetos\atualizacao-…\` para a IA trazer de volta.
 
 <img src=".github/readme/telas/atualizacao.jpg" alt="Tela Atualizações">
 </details>
@@ -373,7 +427,17 @@ Arquivos do programa que você mudou (estilos criados por você) ficam guardados
 
 <img src=".github/readme/telas/ctrlk.jpg" alt="Atalho Ctrl+K">
 
-No pé do menu você escolhe também **qual modelo do Claude** edita e **quanto ele "pensa"** (esforço).
+No pé do menu você escolhe também **qual IA** edita, **qual modelo** dela e **quanto ela "pensa"** (esforço).
+</details>
+
+<details>
+<summary><b>Assistente de IA e uso da conta</b> — escolha quem monta os vídeos e acompanhe o gasto</summary>
+<br>
+
+No menu lateral, **Assistente de IA** troca entre **Claude Code, Codex, Antigravity e Gemini CLI**, com o modelo e o esforço de cada um.
+Logo abaixo, **Uso da conta** mostra quanto já foi usado (Claude: janela de 5 horas e semana; Antigravity: semana; Codex e Gemini CLI
+não informam) e os tokens que o VolktraEditor gastou hoje e em 7 dias. Durante uma edição, a janela de acompanhar conta os tokens ao vivo.
+Se a IA estiver instalada mas sem conta conectada, o menu avisa.
 </details>
 
 ---
@@ -384,7 +448,7 @@ No pé do menu você escolhe também **qual modelo do Claude** edita e **quanto 
 flowchart LR
     A[Você: vídeo, narração<br/>ou só o roteiro] --> B[Janela do VolktraEditor<br/>pedido.json]
     B --> C[Whisper local<br/>fala → palavras.json]
-    C --> D[Claude Code<br/>monta o edicao.json]
+    C --> D[IA escolhida<br/>Claude Code · Codex · Antigravity · Gemini CLI<br/>monta o edicao.json]
     D --> E[Motor Node.js<br/>legenda · carimbos · zoom · sons · música]
     E --> F[Playwright + GPU<br/>grava quadro a quadro]
     F --> G[ffmpeg<br/>NVENC → Quick Sync → AMF → x264]
@@ -394,12 +458,12 @@ flowchart LR
 
 1. **Você faz o pedido** na janela do programa (vídeo, narração, roteiro, música, plataformas).
 2. **O programa reconhece a fala** com o Whisper local, palavra por palavra, em pedaços paralelos — e retoma de onde parou se for interrompido.
-3. **O Claude Code monta a edição** (`edicao.json`): corrige nomes que o Whisper errou, escolhe os momentos dos textos que pulam, as cores, os sons e a música.
-4. **O motor desenha e grava** cada quadro numa página com aceleração de GPU, em pedaços de 5 s gravados em paralelo.
+3. **A IA escolhida monta a edição** (`edicao.json`), seguindo o perfil do canal se você escolheu um: corrige nomes que o Whisper errou, escolhe os momentos dos textos que pulam, as cores, os sons e a música.
+4. **O motor desenha e grava** cada quadro numa página com aceleração de GPU (sem placa de vídeo, direto no processador), em pedaços de 5 s gravados em paralelo.
 5. **O ffmpeg junta tudo** num MP4 H.264 + AAC, 30 fps, com o áudio normalizado em **-14 LUFS**.
 6. **A conferência automática** mede o resultado e aponta o que precisa de atenção antes de você postar.
 
-Tudo acontece com **um clique no botão "✨ Editar agora"**. No fim, a mensagem do Claude lista o que ele decidiu sozinho e os
+Tudo acontece com **um clique no botão "✨ Editar agora"**. No fim, a mensagem da IA lista o que ele decidiu sozinho e os
 trechos da legenda em que ficou com dúvida.
 
 ---
@@ -413,11 +477,12 @@ trechos da legenda em que ficou com dúvida.
 | Navegador | Google Chrome ou Microsoft Edge (sem eles, o instalador baixa o Chromium) | Google Chrome |
 | Placa de vídeo | não é obrigatória (cai no x264) | chip Apple (VideoToolbox) |
 | Memória | 8 GB | 16 GB ou mais |
-| Claude Code | conta da Anthropic com acesso ao Claude Code | — |
-| Internet | só na instalação, no Claude, no banco de mídia e na área YouTube | — |
+| Assistente de IA | uma destas: **Claude Code** (conta da Anthropic), **Antigravity** (conta Google, plano grátis com cota semanal), **Codex** (plano do ChatGPT) ou **Gemini CLI** (chave da API do Gemini) | Claude Code |
+| Internet | só na instalação, na IA, no banco de mídia e na área YouTube | — |
 
-> O Claude Code é usado para o "Editar agora" (montar a edição, escrever cenas e roteiros). O instalador oferece instalá-lo
-> pelo instalador oficial. O editor de linha do tempo, o editor de cenas, a thumbnail e o aprimorador de voz funcionam sem ele.
+> A IA é usada para o "Editar agora" (montar a edição, escrever cenas e roteiros). O instalador pergunta qual você quer, instala pelo
+> instalador oficial e abre o login da conta. Codex e Gemini CLI ainda estão em fase de teste. O editor de linha do tempo, o editor
+> de cenas, a thumbnail e o aprimorador de voz funcionam sem IA.
 
 ---
 
@@ -431,7 +496,7 @@ trechos da legenda em que ficou com dúvida.
    Ele:
    - confere/instala o **Node.js** (pelo Homebrew, se você tiver, ou pelo instalador oficial — pede a senha do Mac);
    - instala as bibliotecas (`npm ci`);
-   - oferece instalar o **Claude Code**;
+   - pergunta qual **IA** você quer usar (Claude Code, Codex, Antigravity ou Gemini CLI), instala se faltar e **abre o login da conta**;
    - descobre o melhor **codificador de vídeo** do seu Mac;
    - baixa os modelos de reconhecimento de fala (Whisper) para `modelos-voz/`;
    - copia as fontes Arial Black e Impact do macOS;
@@ -462,7 +527,8 @@ O instalador pode ser rodado de novo quando quiser: ele só confere o que já es
 4. Envie o vídeo (e a narração, se for o caso). Roteiro, música e plataformas são opcionais.
 5. Clique em **✨ Editar agora** e acompanhe o progresso.
 6. Em **Meus vídeos**, assista o resultado, abra a pasta e pegue o `video_editado.mp4` e o `legenda.srt`.
-7. Quer mudar alguma coisa? **🎬 Editor** para ajustar você mesmo, ou **Editar / ajustar** para pedir ao Claude.
+7. Quer mudar alguma coisa? **🎬 Editor** para ajustar você mesmo, ou **Editar / ajustar** para pedir à IA.
+8. Ficou do jeito do seu canal? **⭐ Virar perfil** e os próximos vídeos já saem nesse padrão.
 
 Quer ver o motor funcionando antes de gravar qualquer coisa? Dê dois cliques em
 `exemplos\animado\Gerar exemplo animado.command` — ele gera um vídeo animado de exemplo do zero.
@@ -631,8 +697,9 @@ VolktraEditor\
 ├─ Instalar VolktraEditor.command    instala / confere tudo
 ├─ Atualizar VolktraEditor.command   atualiza uma instalação antiga
 ├─ LEIA-ME.txt                   guia rápido
-├─ CLAUDE.md                     regras do projeto para o Claude Code
-├─ .claude\skills\  .claude\docs\  como o Claude edita cada tipo de vídeo
+├─ CLAUDE.md                     regras do projeto para a IA
+├─ AGENTS.md                     as mesmas regras para Codex, Antigravity e Gemini CLI
+├─ .claude\skills\  .claude\docs\  como a IA edita cada tipo de vídeo
 ├─ motor\        o motor que edita, grava e confere os vídeos
 ├─ interface\    o programa (servidor local + tela)
 ├─ exemplos\     modelos de edicao.json para cada tipo de vídeo
@@ -644,6 +711,7 @@ VolktraEditor\
 └─ projetos\     TUDO o que você cria
    ├─ video-<nome>\   original · edicao.json · palavras.json · video_editado.mp4 · legenda.srt
    │                  cortes\ · carrossel\ · materiais\ · thumb.jpg · capa.jpg · trabalho\ (temporários)
+   ├─ perfis\<id>\    perfis de canal (regras, arquivos fixos, vídeo modelo aprovado)
    └─ voz-<nome>\     narrações aprimoradas
 ```
 
@@ -704,10 +772,10 @@ O `--pasta video-x` procura primeiro em `projetos\`. Os modelos de `edicao.json`
 | Reconhecimento de fala | **Whisper** local via `@huggingface/transformers` 3.8.1 (`Xenova/whisper-small`) |
 | Animação e 3D | HTML/Canvas + **three.js r170** (modelos 3D gerados por código, `.glb` com meshopt) |
 | Gravação | **Playwright 1.48.2** no Edge/Chrome com aceleração de GPU (Direct3D), quadro a quadro |
-| Codificação | **ffmpeg** (`ffmpeg-static` 5.2.0): NVENC → Quick Sync → AMF → x264 |
+| Codificação | **ffmpeg** (`ffmpeg-static` 5.2.0): NVENC → Quick Sync → AMF → x264 (`veryfast` sem placa de vídeo) |
 | Áudio | efeitos e músicas sintetizados em Node; RNNoise para limpar a voz; -14 LUFS |
 | Visão | UltraFace (rosto, para enquadrar cortes) e MODNet (recorte da pessoa na câmera), em ONNX |
-| Editor-chefe | **Claude Code** com *skills* próprias em `.claude\skills\` |
+| Editor-chefe | **Claude Code**, **Codex**, **Antigravity** ou **Gemini CLI** (um adaptador por IA em `interface\ias.mjs`), com *skills* próprias em `.claude\skills\` |
 | Interface | servidor Node puro em `127.0.0.1` + janela em modo aplicativo do Edge/Chrome |
 | YouTube | YouTube Data API v3 + Analytics API (oficiais), SQLite nativo (`node:sqlite`) |
 | Banco de mídia | APIs oficiais do Pexels, Pixabay, Openverse e Wikimedia Commons |
@@ -720,7 +788,7 @@ As versões das bibliotecas são **fixas** de propósito: o motor é testado nel
 
 - **Seus vídeos não saem do seu PC.** Reconhecimento de fala, renderização e áudio são locais.
 - O servidor só escuta em **`127.0.0.1`** e recusa pedidos vindos de outros sites.
-- O Claude Code roda com permissões limitadas (ler/escrever arquivos do projeto e rodar o motor).
+- A IA roda com permissões limitadas (ler/escrever arquivos do projeto e rodar o motor).
 - Na área YouTube e no banco de mídia, as credenciais e os tokens ficam num **cofre cifrado com uma chave guardada no Chaveiro do macOS** (AES-256), nunca em texto puro.
 - No banco de mídia, só o texto que você busca vai para o banco de imagens.
 - O programa avisa quando aparece **e-mail, senha ou dado pessoal na tela** de uma gravação, e o tutorial pode borrar.
@@ -736,7 +804,7 @@ As versões das bibliotecas são **fixas** de propósito: o motor é testado nel
 
 Nunca são tocados: `projetos\`, `sons\`, `modelos-voz\`, `premium\`, as suas fontes e marcas. Se você mudou um arquivo do programa
 (ex.: criou um estilo), a sua versão é guardada em `projetos\atualizacao-<versão>\` e o botão
-**"Trazer minhas mudanças de volta"** pede ao Claude para juntar as duas.
+**"Trazer minhas mudanças de volta"** pede à IA para juntar as duas.
 
 ---
 
@@ -752,7 +820,7 @@ Rode o `Instalar VolktraEditor.command` de novo (ele conserta o que faltar). O r
 <details>
 <summary><b>A legenda saiu com palavras erradas</b></summary>
 
-O Whisper erra nomes próprios e termos técnicos. O Claude corrige o que dá e **avisa os trechos com dúvida** na mensagem
+O Whisper erra nomes próprios e termos técnicos. A IA corrige o que dá e **avisa os trechos com dúvida** na mensagem
 final. Você pode corrigir clicando na palavra no **🎬 Editor** de linha do tempo, ou em `correcoes` no `edicao.json`
 (`node motor/conferir.mjs --palavras --pasta video-x` mostra o número de cada palavra).
 </details>
@@ -760,8 +828,8 @@ final. Você pode corrigir clicando na palavra no **🎬 Editor** de linha do te
 <details>
 <summary><b>A gravação está lenta</b></summary>
 
-Confira em `npm run verificar` qual codificador foi encontrado. Sem placa de vídeo compatível o programa usa o x264
-(funciona, só demora mais). A gravação é em pedaços de 5 s e **retoma de onde parou** se for interrompida. No vídeo animado,
+Confira em `npm run verificar` qual codificador foi encontrado. Sem placa de vídeo compatível o programa desenha direto no
+processador e grava com o x264 no ajuste rápido (desde a 2.0.0, até 10x mais rápido que antes). A gravação é em pedaços de 5 s e **retoma de onde parou** se for interrompida. No vídeo animado,
 refazer depois de um ajuste só desenha de novo os pedaços que mudaram.
 </details>
 

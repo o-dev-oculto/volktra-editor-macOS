@@ -210,6 +210,13 @@ input[type=range] { accent-color: var(--verde); }
 .botao.fantasma { background: rgba(255, 255, 255, .03); border-color: rgba(255, 255, 255, .1); backdrop-filter: blur(4px); }
 .botao.fantasma:hover:not(:disabled) { border-color: var(--verde-borda); background: rgba(34, 242, 60, .07); color: #dfffe5; }
 .botao.enviar:not(:disabled) { animation: tema-chama 2.8s ease-in-out infinite; }
+/* botão "travado" (travarBotao no index.html): parece desabilitado, mas o clique faz o aviso do que falta tremer */
+.botao.travado { background: rgba(255, 255, 255, .05) !important; color: #4d5a4e !important; box-shadow: none !important; border-color: rgba(255, 255, 255, .08) !important;
+  cursor: not-allowed; animation: none !important; transform: none !important; }
+.botao.travado::after { animation: none !important; }
+.falta-dica { display: inline-block; color: #ffd166; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.falta-dica.chamar { color: #ff6b6b; animation: falta-chamar .45s ease; }
+@keyframes falta-chamar { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 .botao-add { border-radius: 12px; transition: all .2s var(--ease); }
 
 /* ---------- cartões (Meus vídeos, importações, fontes) ---------- */

@@ -53,7 +53,11 @@ explicitamente é obrigatório**: o vídeo tem que ter cada cena, elemento e efe
    qualquer estilo). Pedido do roteiro **vence** a regra do estilo (ex.: o estilo é sem 3D, mas ele pediu um 3D = faça o 3D);
    só o que ele não detalhou segue o estilo. Mantenha a cara do estilo nos pedidos extras (cores da paleta, mesmas fontes).
    Exceção: `pedido.tresD: "nenhum"` vale para o 3D que VOCÊ decidiria; 3D pedido no roteiro entra mesmo assim.
-2. **`"estilo": "livre"`** (sem estilo fixo): o **roteiro é o projeto**. Siga-o momento a momento: tempos (`[0:03–0:08]`),
+2. **`"estilo": "livre"`** (sem estilo fixo): o usuário é o **DIRETOR** e o roteiro (mais os `pedido.momentos` que ele marcou na tela,
+   `[{ de, ate, texto }]`) é a planta. Execute **exatamente**: cada momento vira cena(s) na ordem e no tempo pedidos; não troque um pedido
+   por uma ideia "melhor", não junte nem pule momentos, não ponha cenas suas no meio que mudem o que ele pediu. Antes do render final,
+   escreva `trabalho\livre-checklist.md` (uma linha por momento: tempo no vídeo + [feito] / [feito diferente: por quê] / [não deu: por quê],
+   conferido na folha) e resuma essa lista na última mensagem. Siga momento a momento: tempos (`[0:03–0:08]`),
    tipo de cena, 3D, transição de cada troca, cores, textos, tudo como ele escreveu. Monte o `edicao.json` com
    `"estilo": "padrao"` como base técnica (paleta = `pedido.visual`) — ou, se o roteiro descrever claramente a cara de um
    estilo ("cara de telejornal", "neon gamer", "caderno"), use esse estilo como base. Onde o roteiro não disser nada, decida
@@ -64,6 +68,11 @@ explicitamente é obrigatório**: o vídeo tem que ter cada cena, elemento e efe
 4. **Antes de entregar**, faça a lista dos pedidos do roteiro e confira um por um na prévia/folha (`folha.mjs --de final`).
    Pedido que **nenhuma cena faz** (nem do motor, nem do kit, nem as cenas do usuário) → **crie uma CENA DO USUÁRIO** (seção abaixo);
    só o que for pequeno demais para valer uma cena (um detalhe de cor, um efeito de meio segundo) vira "o mais parecido" + aviso.
+
+## Perfil do canal (`pedido.perfilCanal`)
+O vídeo é de um canal com padrão salvo (formato, visual, som, regras, modelo aprovado, arquivos fixos em `materiais\perfil\`): leia
+`.claude\docs\perfis.md` e siga o bloco "PERFIL DO CANAL" do pedido. Ordem: CLAUDE.md > roteiro deste vídeo > regras do canal > modelo
+aprovado > seu critério. Ajuste com "⭐ Guardar no perfil" = escrever a regra geral em `trabalho\regra-perfil.txt`.
 
 ## CENAS DO USUÁRIO — quando o pedido pede algo que ainda não existe (REGRA)
 O programa cresce com o usuário: o que ele pede e não existe vira uma cena nova na **biblioteca dele** (`cenas\<id>\`, menu **Cenas**),

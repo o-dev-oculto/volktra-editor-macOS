@@ -195,6 +195,7 @@ const ED = (() => {
     const n = hist.length;
     $e('#ed-status').textContent = n ? `${n} alteração(ões) não aplicada(s)${S.cortes.length ? ` · ${S.cortes.length} corte(s)` : ''}` : 'Sem alterações';
     $e('#ed-aplicar').disabled = !n || E.job?.rodando; $e('#ed-descartar').disabled = !n;
+    $e('#ed-aplicar').title = E.job?.rodando ? 'Espere terminar o que está rodando.' : n ? '' : 'Faça alguma alteração primeiro.';
   }
   function tudo(comPainel = true) { cacheBlocos = null; linhaDoTempo(); if (comPainel) painel(); else if (S.sel?.tipo !== 'carimbo') painel(); rodape(); }
 

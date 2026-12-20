@@ -14,7 +14,7 @@ import { EFEITOS } from '../motor/efeitos.mjs';
 import { MUSICAS as MUSICAS_PROGRAMA } from '../motor/musica.mjs';
 import { TEMAS, TEMA_PADRAO, limparTema } from '../motor/temas.mjs';
 import { criarEditor } from './edicao-claude.mjs';
-import { escolha as escolhaClaude, salvarEscolha as salvarEscolhaClaude } from './claude-escolha.mjs';
+import { escolha as escolhaClaude, salvarEscolha as salvarEscolhaClaude, infoIA, usoIA } from './ias.mjs';
 import { gerarRoteiro } from './roteiro-claude.mjs';
 import { promptEstilo, modeloDoEstilo } from './biblioteca.mjs';
 import { pathToFileURL } from 'node:url';
@@ -27,7 +27,7 @@ import { criarAoVivo } from './aovivo.mjs';
 import { criarRevisao } from './revisao.mjs';
 import { criarRotasAnimado } from './animado-rotas.mjs';
 import { rotasMarcas, noPedido } from './marcas.mjs';
-import { rotasPerfis } from './roteiro-perfis.mjs';
+import { criarPerfis, aplicarNoPedido, lerPerfil, acrescentarRegra, guardarModelo } from './perfis.mjs';
 import { criarEditorTela } from './editor-tela.mjs';
 import { criarEditorCenas } from './editor-cenas.mjs';
 import { criarMidia } from './midia.mjs';
@@ -74,7 +74,23 @@ const editor = criarEditor(RAIZ, PROJETOS, { saida: (id) => {
     if (p.tipo === 'cortes' && p.revisar && !fs.existsSync(path.join(PROJETOS, 'video-' + id, 'cortes', 'cortes.json'))) return 'edicao.json';
     return saidaDoPedido(p);
   } catch { return 'video_editado.mp4'; }
-} });
+}, aoTerminar: guardarNoPerfil });
+// "⭐ Guardar no perfil" (janela de ajuste): o ajuste deu certo → vira regra do perfil do canal (a IA escreve a regra geral em
+// trabalho\regra-perfil.txt; sem ela, vale o próprio pedido) e o edicao.json deste vídeo vira o modelo aprovado do canal
+function guardarNoPerfil(id, e, { etapa }) {
+  if (!e.guardarNoPerfil || e.status !== 'pronto') return;
+  const pasta = path.join(PROJETOS, 'video-' + id);
+  let ped = {}; try { ped = JSON.parse(fs.readFileSync(path.join(pasta, 'pedido.json'), 'utf8')); } catch {}
+  const p = ped.perfilCanal ? lerPerfil(ped.perfilCanal) : null;
+  if (!p) { etapa('Não guardei no perfil: este vídeo não tem perfil de canal (ou ele foi apagado).'); return; }
+  let regra = ''; try { regra = fs.readFileSync(path.join(pasta, 'trabalho', 'regra-perfil.txt'), 'utf8').trim(); } catch {}
+  regra = (regra || e.ajuste || '').replace(/\s+/g, ' ').slice(0, 600);
+  acrescentarRegra(p.id, { texto: regra, deVideo: id, pedido: e.ajuste });
+  try { guardarModelo(p.id, pasta); } catch {}
+  try { fs.rmSync(path.join(pasta, 'trabalho', 'regra-perfil.txt'), { force: true }); } catch {}
+  e.guardadoNoPerfil = { perfil: p.nome, regra };
+  etapa(`⭐ Guardado no perfil «${p.nome}»: ${regra}`);
+}
 const editorCenas = criarEditorCenas({ RAIZ, pastaDoProjeto: (id) => pastaDoProjeto(id), ffmpeg, enviarArquivo: (...a) => enviarArquivo(...a), editorClaude: editor, log: (...a) => console.log(...a) });
 const midia = criarMidia({ pastaDoProjeto: (id) => pastaDoProjeto(id), log: (...a) => console.log(...a) });
 const cenasUsuario = criarCenasUsuario({ RAIZ, enviarArquivo: (...a) => enviarArquivo(...a), log: (...a) => console.log(...a) }); // menu Cenas (cenas\)
@@ -92,6 +108,8 @@ const criadorEstilos = criarEditor(RAIZ, PROJETOS, {
     estilo: lerJsonSeguro(path.join(PROJETOS, `estilo-${id}`, 'estilo.json')),
   }),
 });
+// menu "Perfis de canal" (interface\perfis.mjs): o padrão de cada canal para roteiro e vídeo + a IA que cria o perfil
+const perfis = criarPerfis({ RAIZ, PROJETOS, criarEditor, baixarLink, enviarArquivo: (...a) => enviarArquivo(...a), paraLixeira: (...a) => paraLixeira(...a), log: (...a) => console.log(...a) });
 
 // paletas/estilos/transições do motor\visuais.mjs — relidos quando o arquivo muda (um estilo novo criado pelo
 // "Importar biblioteca" aparece na tela sem precisar fechar e abrir o servidor)
@@ -404,6 +422,8 @@ async function listarProjetos() {
       materiais: Array.isArray(pedido?.materiais) ? pedido.materiais.length : 0,
       editado: temSaida,
       tipo: pedido?.tipo || null,
+      perfilCanal: pedido?.perfilCanal || null,
+      perfilNome: pedido?.perfilNome || null,
       revisao: revisaoResumo,
       aovivo: pedido?.aovivo ? (() => { const e = aoVivo.estado(id); return e && { status: e.status, gravadoSeg: e.gravadoSeg, transcritoSeg: e.transcritoSeg, cortesACada: e.cortesACada, cortadoAte: e.cortadoAte, cortes: e.cortes }; })() : null,
       pecas: pecasDoProjeto(pasta, pedido),
@@ -424,7 +444,7 @@ async function listarProjetos() {
 try { garantirIcone({ RAIZ, ffmpeg: ffmpeg() }); } catch {}
 // com --janela, o programa fecha quando a janela fecha — mas nunca no meio de uma edição, upload ou voz
 function trabalhoRodando() {
-  if (editor.ocupado() || criadorEstilos.ocupado()) return 'tem edição do Claude rodando';
+  if (editor.ocupado() || criadorEstilos.ocupado() || perfis.ocupado()) return 'tem edição do Claude rodando';
   if (atualizacoes?.ocupado()) return 'tem atualização sendo baixada ou mesclada';
   if (vozesOcupadas.size) return 'tem voz sendo aprimorada';
   if ([...downloads.values(), ...baixandoEstilo.values()].some((d) => d.status === 'baixando')) return 'tem vídeo sendo baixado';
@@ -598,8 +618,8 @@ const servidor = http.createServer(async (req, res) => {
       return json(res, 200, { paletas: v.PALETAS, padrao: v.PALETA_PADRAO, estilos, excluidos, estiloPadrao: v.ESTILO_PADRAO, transicoes: v.TRANSICOES });
     }
 
-    // ---------- API: perfis de roteiro (projetosperfis-roteiro) ----------
-    if (await rotasPerfis(req, res, rota, { json, lerCorpo })) return;
+    // ---------- API: perfis de canal (roteiro + vídeo; interface/perfis.mjs) ----------
+    if (await perfis.rotas(req, res, rota, url, { json, lerCorpo })) return;
     // ---------- API: gerador de roteiro (o roteiro não é guardado; o texto só volta para a tela) ----------
     if (rota === '/api/roteiro' && req.method === 'POST') {
       // resposta em NDJSON ao vivo: uma linha por evento (etapa / texto / fim / erro)
@@ -838,6 +858,8 @@ const servidor = http.createServer(async (req, res) => {
           chamadaFinal: String(dados.chamadaFinal || ''),
           // elementos 3D (three.js): nenhum | auto (o Claude decide pelo roteiro) | destaques (1–3 cenas) | muito
           tresD: ['nenhum', 'auto', 'destaques', 'muito'].includes(dados.tresD) ? dados.tresD : 'auto',
+          // estilo Livre: os momentos que o usuário marcou na tela ([de–até] o que acontece), executados à risca
+          ...(dados.estilo === 'livre' && Array.isArray(dados.momentos) ? { momentos: dados.momentos.slice(0, 40).map((x) => ({ de: String(x?.de || '').trim().slice(0, 8), ate: String(x?.ate || '').trim().slice(0, 8), texto: String(x?.texto || '').trim().slice(0, 400) })).filter((x) => x.texto) } : {}),
           materiais: [],
           apresentador: [], // poses do personagem do usuário (materiais\apresentador\)
         } : {}),
@@ -905,6 +927,8 @@ const servidor = http.createServer(async (req, res) => {
       if (existente) Object.assign(pedido, { videos: existente.videos || [], link: existente.link, origem: existente.origem || null, trecho: existente.trecho || null, criadoEm: existente.criadoEm || pedido.criadoEm, ...(existente.aovivo ? { aovivo: existente.aovivo } : {}) });
       // marca (Brand Kit): a escolhida no formulário ('' = nenhuma); sem o campo, vale a padrão
       noPedido(pedido, dados.marca !== undefined ? String(dados.marca) : (await import('../motor/marca.mjs')).marcaPadrao()?.id, { FONTE_PADRAO });
+      // perfil de canal escolhido no formulário: grava no pedido e copia os arquivos fixos (webcam do canal, mascote, logo...)
+      if (dados.perfilCanal) aplicarNoPedido(pedido, String(dados.perfilCanal), pasta, { temWebcam: !!dados.webcam });
       await fsp.writeFile(path.join(pasta, 'pedido.json'), JSON.stringify(pedido, null, 1), 'utf8');
       await fsp.writeFile(path.join(pasta, 'roteiro.txt'), pedido.roteiro, 'utf8');
       return json(res, 201, { id, pasta: `projetos\\video-${id}` });
@@ -1136,11 +1160,15 @@ const servidor = http.createServer(async (req, res) => {
     if (me && req.method === 'GET') return enviarArquivo(req, res, path.join(pastaDoEstilo(me[1]), 'exemplo.mp4'), url.searchParams.has('baixar') ? `estilo-${me[1]}.mp4` : null);
 
     // ---------- "Editar agora": o Claude Code edita o vídeo ----------
-    if (rota === '/api/claude' && req.method === 'GET') return json(res, 200, { ...editor.infoClaude(), escolha: escolhaClaude() });
-    // POST /api/claude/escolha { modelo?, esforco? } — modelo e esforço que valem para TUDO que o app pede ao Claude
+    // GET /api/claude — a IA escolhida (Claude Code, Codex, Antigravity, Gemini CLI), as instaladas e os modelos/esforços dela (interface\ias.mjs)
+    if (rota === '/api/claude' && req.method === 'GET') return json(res, 200, infoIA());
+    // GET /api/ia/uso — mostrador: quanto sobra da conta da IA escolhida (se ela informa) e os tokens gastos hoje/7 dias
+    if (rota === '/api/ia/uso' && req.method === 'GET') return json(res, 200, usoIA());
+    // POST /api/claude/escolha { ia?, modelo?, esforco? } — IA, modelo e esforço que valem para TUDO que o app pede à IA
     if (rota === '/api/claude/escolha' && req.method === 'POST') {
       let d = {}; try { d = JSON.parse((await lerCorpo(req, 10_000)) || '{}'); } catch {}
-      return json(res, 200, salvarEscolhaClaude(d));
+      salvarEscolhaClaude(d);
+      return json(res, 200, infoIA());
     }
     if (await aoVivo.rotas(req, res, rota, { json, lerCorpo, slug })) return;
     if (await revisao.rotas(req, res, rota, { json, lerCorpo, slug })) return;
@@ -1168,7 +1196,7 @@ const servidor = http.createServer(async (req, res) => {
         try { await new Promise((ok, falha) => { const p = spawn(process.execPath, [path.join(RAIZ, 'motor', 'aovivo.mjs'), '--pasta', pasta, '--juntar'], { windowsHide: true }); p.on('close', (c) => (c === 0 ? ok() : falha(new Error('Não consegui juntar a gravação da live.')))); }); }
         catch (e) { return json(res, 400, { erro: e.message }); }
       }
-      try { return json(res, 200, editor.iniciar(slug(m[1]), d.ajuste, String(d.modelo || ''))); }
+      try { return json(res, 200, editor.iniciar(slug(m[1]), d.ajuste, String(d.modelo || ''), '', { guardarNoPerfil: d.guardarNoPerfil === true })); }
       catch (e) { return json(res, 400, { erro: e.message }); }
     }
     // GET /api/projetos/<id>/previsto?ajuste=1 — quanto uma edição do Claude costuma levar (mediana das últimas do mesmo tipo)
