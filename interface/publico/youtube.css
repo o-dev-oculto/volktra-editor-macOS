@@ -43,8 +43,13 @@
 .yt-passos li::before { content: counter(passo); position: absolute; left: 14px; top: 12px; width: 24px; height: 24px; border-radius: 50%; background: var(--verde); color: #000; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
 .yt-passos b { color: var(--texto); }
 .yt-passos a, .yt-priv a { color: var(--verde); }
-.yt-passos code, .yt-priv code { font-family: Consolas, monospace; font-size: 12px; background: var(--painel-2); padding: 1px 6px; border-radius: 5px; color: var(--texto); }
+.yt-passos code, .yt-priv code { font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; background: var(--painel-2); padding: 1px 6px; border-radius: 5px; color: var(--texto); }
 .yt-passos .importante { color: var(--amarelo); }
+#ye-perm:empty { display: none; }
+.yt-opcao { margin: 22px 0 0; font-size: 15px; color: var(--texto); }
+.yt-opcao small { font-weight: 400; font-size: 13px; color: var(--texto-3); }
+.yt-erros { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--texto-2); font-size: 14px; line-height: 1.55; }
+.yt-erros b { color: var(--texto); }
 details.bloco > summary { cursor: pointer; font-weight: 700; font-size: 16px; list-style: none; }
 details.bloco > summary::-webkit-details-marker { display: none; }
 details.bloco > summary::after { content: " ▾"; color: var(--texto-3); }

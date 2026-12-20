@@ -21,6 +21,14 @@ Menu **YouTube** (seção "Canais"): abas Ideias, Lives, Painel, Upload, SEO, En
 - O app OAuth do cliente tem que estar **"Em produção"** (botão "Publicar app" no Google Auth Platform → Público): em "Teste"
   o Google bloqueia quem não está em "Usuários de teste" (Erro 403: access_denied, o login nem volta para o programa) e o
   refresh token expira em 7 dias. Sem verificação aparece "o Google não verificou este app" → Avançado → Acessar (até 100 contas).
+  Na Identidade visual (Branding) não precisa de logo; se o Google pedir endereços, o cliente pode usar os do site do VolktraEditor
+  (`https://volktra-editor-web-page.pages.dev/`, `/politica-de-privacidade`, domínio `volktra-editor-web-page.pages.dev`).
+  **Opção 2 do passo a passo: projeto novo no modo Personal** (`console.cloud.google.com/auth/overview/personal`, cliente "App para
+  computador"): sem página inicial, política, domínio, usuários de teste, publicação nem verificação. Projeto antigo não converte.
+  Mudou algo do passo a passo → atualizar as duas opções e os "Erros comuns" da aba Conexões (`index.html`).
+- **Toda aba que precisa de permissão extra avisa ao abrir** (botão "Dar permissão", função `pedirPermissao`), mesmo que a lista
+  carregue só com leitura: o Engajamento confere `edicao` no `#ye-perm` (sem isso o botão só aparecia ao enviar uma resposta).
+  O botão é achado dentro do próprio aviso (`[data-perm]`), nunca por id fixo (id repetido em outra aba roubava o clique).
 - Login: navegador padrão, `redirect_uri = http://127.0.0.1:<porta>/oauth/callback`, `access_type=offline`, `prompt=consent`.
   Escopos pedidos aos poucos (`ESCOPOS` no oauth.mjs: leitura, upload, edicao, analytics, receita); falta de escopo =
   erro `insufficientPermissions` com a permissão que falta → a tela chama `conectar` com `conexaoId` + `permissoes`.

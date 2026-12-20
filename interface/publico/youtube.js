@@ -99,7 +99,7 @@ const YT = (() => {
         Se aparecer "o Google não verificou este app", clique em <b>Avançado → Acessar</b> (o app é o seu próprio projeto).<br>
         Se aparecer <b>"Erro 403: access_denied"</b> / "não concluiu o processo de verificação": o app ainda está em modo Teste.
         Abra o <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener" style="color:var(--verde)">Google Auth Platform → Público</a>,
-        clique em <b>"Publicar app"</b> e conecte de novo.</small>`);
+        clique em <b>"Publicar app"</b> e conecte de novo (ou crie um projeto novo no modo Personal: opção 2 do passo a passo em Conexões).</small>`);
       // espera o login terminar (até 5 min)
       clearInterval(espera);
       const inicio = Date.now();
@@ -584,8 +584,9 @@ const YT = (() => {
     const canal = estado?.conexoes?.find((c) => c.id === e.conexaoId);
     if (!canal) return false;
     const nomes = { upload: 'upload', edicao: 'edição', analytics: 'métricas', receita: 'receita' };
-    msg(alvo, 'erro', `${esc(e.message)} <button class="botao" style="padding:6px 12px;font-size:13px;margin-left:8px" id="perm-${esc(e.permissao)}">Dar permissão de ${nomes[e.permissao] || e.permissao}</button>`);
-    q('#perm-' + e.permissao).onclick = () => conectar(canal.id, [...new Set([...canal.permissoes, e.permissao])], { alvo, aoConcluir });
+    msg(alvo, 'erro', `${esc(e.message)} <button class="botao" style="padding:6px 12px;font-size:13px;margin-left:8px" data-perm>Dar permissão de ${nomes[e.permissao] || e.permissao}</button>`);
+    // o botão é procurado dentro do próprio aviso: um id fixo ("perm-edicao") repetido em outra aba ou cartão fazia o clique cair no botão errado
+    q(alvo).querySelector('[data-perm]').onclick = () => conectar(canal.id, [...new Set([...canal.permissoes, e.permissao])], { alvo, aoConcluir });
     return true;
   }
   function opcoesCanais(sel, perm) {
@@ -950,6 +951,15 @@ const YT = (() => {
         atualizarCota();
       } catch (e) { if (!(e.codigo === 'insufficientPermissions' && pedirPermissao(e, '#ye-msg', () => carregar()))) msg('#ye-msg', 'erro', esc(e.message)); }
     }
+    // A lista de comentários abre só com a permissão de leitura, então o Google nunca recusa o carregamento e o botão
+    // "Dar permissão" só apareceria ao enviar uma resposta. Avisa logo de cara, como o Upload faz.
+    function avisoPermissao() {
+      const c = canalAtual();
+      if (c && !c.permissoes.includes('edicao'))
+        pedirPermissao({ message: `O canal "${c.titulo}" ainda não deu permissão para responder comentários.`, conexaoId: c.id, permissao: 'edicao' }, '#ye-perm',
+          () => { q('#ye-canal').innerHTML = opcoesCanais(canal, 'edicao'); });
+      else msg('#ye-perm', '', '');
+    }
     const itemDe = (el) => itens.find((t) => t.id === el.closest('.ye-item').dataset.id);
     function trocarCartao(t) { const el = q(`.ye-item[data-id="${CSS.escape(t.id)}"]`); if (el) el.outerHTML = cartao(t); }
 
@@ -1005,9 +1015,9 @@ const YT = (() => {
       }
     }
     function ligar() {
-      q('#ye-canal').onchange = (e) => { canal = e.target.value; try { localStorage.setItem('volktra-yt-canal-coment', canal); } catch {} carregar(); };
+      q('#ye-canal').onchange = (e) => { canal = e.target.value; try { localStorage.setItem('volktra-yt-canal-coment', canal); } catch {} avisoPermissao(); carregar(); };
       q('#ye-filtro').onchange = (e) => { filtro = e.target.value; carregar(); };
-      q('#ye-recarregar').onclick = () => carregar();
+      q('#ye-recarregar').onclick = () => { avisoPermissao(); carregar(); };
       q('#ye-mais').onclick = () => carregar(true);
       q('#ye-lista').onclick = (e) => {
         const b = e.target.closest('button[data-acao]'); if (!b) return;
@@ -1027,6 +1037,7 @@ const YT = (() => {
         if (!canal) { try { canal = localStorage.getItem('volktra-yt-canal-coment') || ''; } catch {} }
         if (!ok.find((c) => c.id === canal)) canal = ok[0]?.id || '';
         q('#ye-canal').innerHTML = opcoesCanais(canal, 'edicao');
+        avisoPermissao();
         if (!itens.length) carregar();
       },
     };

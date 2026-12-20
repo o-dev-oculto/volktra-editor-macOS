@@ -2407,6 +2407,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
         <button class="botao fantasma" id="ye-recarregar">↻ Recarregar</button>
         <span class="dica" style="margin:0">Lista: ~2 créditos por página de 100 comentários. Cada resposta: 50 créditos. Nada é enviado sem você confirmar.</span>
       </div>
+      <div class="yt-msg" id="ye-perm"></div>
       <div class="yt-msg" id="ye-msg"></div>
       <div class="ye-lista" id="ye-lista"></div>
       <div style="text-align:center;margin-top:14px"><button class="botao fantasma escondido" id="ye-mais">Carregar mais</button></div>
@@ -2427,9 +2428,9 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
         <p class="dica" style="margin-left:0">Ficam no Chaveiro do macOS (cifradas, só abrem na sua conta). Depois de salvas não aparecem mais na tela: para trocar, é só colar a nova.</p>
         <div class="yt-estado-cred" id="yt-estado-cred"></div>
         <div class="yt-cred">
-          <div class="cheio"><div class="rotulo">API key (passo 3)</div><input class="campo" id="yt-apikey" autocomplete="off" spellcheck="false" placeholder="AIza…"></div>
-          <div><div class="rotulo">Client ID (passo 5)</div><input class="campo" id="yt-clientid" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com"></div>
-          <div><div class="rotulo">Client Secret (passo 5)</div><input class="campo" id="yt-secret" type="password" autocomplete="off" spellcheck="false" placeholder="GOCSPX-…"></div>
+          <div class="cheio"><div class="rotulo">API key</div><input class="campo" id="yt-apikey" autocomplete="off" spellcheck="false" placeholder="AIza…"></div>
+          <div><div class="rotulo">Client ID</div><input class="campo" id="yt-clientid" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com"></div>
+          <div><div class="rotulo">Client Secret</div><input class="campo" id="yt-secret" type="password" autocomplete="off" spellcheck="false" placeholder="GOCSPX-…"></div>
         </div>
         <div class="acoes">
           <button class="botao fantasma" id="yt-apagar">Apagar credenciais</button>
@@ -2441,15 +2442,43 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
 
       <details class="bloco">
         <summary>Passo a passo: criar as credenciais no Google Cloud (grátis, ~10 min)</summary>
+        <p class="dica" style="margin:10px 0 0">Use sempre a <b>mesma conta Google</b>, a dona do canal. Tem dois jeitos: escolha um só.</p>
+
+        <h3 class="yt-opcao">Opção 1: app Externo publicado <small>(o jeito clássico)</small></h3>
         <ol class="yt-passos">
           <li><b>Crie um projeto</b> no <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> (nome sugerido: "VolktraEditor"). Não precisa cadastrar cartão.</li>
           <li><b>Ative as duas APIs</b> nesse projeto: <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> e <a href="https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com" target="_blank" rel="noopener">YouTube Analytics API</a> (botão "Ativar").</li>
           <li><b>Crie uma API key</b> em <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credenciais</a> → "Criar credenciais" → "Chave de API". Depois clique na chave → "Restrições de API" → "Restringir chave" e marque só <b>YouTube Data API v3</b> e <b>YouTube Analytics API</b>. Cole a chave aqui em cima.</li>
-          <li><b>Configure a tela de consentimento</b> em <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>: nome do app, seu e-mail, público <b>Externo</b>. Depois, em <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Público</a>, clique em <b>"Publicar app"</b> e confirme (status "Em produção"). <b>Não pule esta parte:</b> com o app em "Teste", o Google bloqueia o login com "Erro 403: access_denied" (a não ser que a conta esteja em "Usuários de teste") e ainda desconecta os canais a cada 7 dias.</li>
+          <li><b>Configure a tela de consentimento</b> em <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>: nome do app, seu e-mail, público <b>Externo</b>.
+            <br><b>Na Identidade visual (Branding):</b> <b>não precisa de logo</b>, deixe sem. Se pedir os endereços do app, pode usar os do site do VolktraEditor:
+            página inicial <code>https://volktra-editor-web-page.pages.dev/</code>, política de privacidade <code>https://volktra-editor-web-page.pages.dev/politica-de-privacidade</code>
+            e domínio autorizado <code>volktra-editor-web-page.pages.dev</code>.
+            <br>Depois, em <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Público</a>, clique em <b>"Publicar app"</b> e confirme (status "Em produção"). <b>Não pule esta parte:</b> com o app em "Teste", o Google bloqueia o login com "Erro 403: access_denied" (a não ser que a conta esteja em "Usuários de teste") e ainda desconecta os canais a cada 7 dias.</li>
           <li><b>Crie o cliente OAuth</b> em <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clientes</a> → "Criar cliente" → tipo <b>App para computador</b> (Desktop app). Copie o <b>ID do cliente</b> e a <b>Chave secreta</b> e cole aqui em cima. Não precisa cadastrar endereço de retorno: o VolktraEditor usa <code id="yt-redirect"></code>, que o Google libera sozinho para apps de computador.</li>
           <li class="importante"><b>No login:</b> como o app é seu e não passou pela verificação do Google, aparece o aviso "o Google não verificou este app". É normal: clique em <b>"Avançado" → "Acessar … (não seguro)"</b> e deixe todas as permissões marcadas. Não precisa pedir verificação (vale para até 100 contas).</li>
         </ol>
         <p class="dica" style="margin:14px 0 0">Depois: "Salvar" → "+ Conectar canal" → "Testar credenciais". A cota grátis é de 10.000 créditos por dia por projeto.</p>
+
+        <h3 class="yt-opcao">Opção 2: modo Personal do Google <small>(sem página inicial, política, domínio, usuários de teste, publicação nem verificação)</small></h3>
+        <ol class="yt-passos">
+          <li><b>Crie o projeto no modo Personal</b>: abra o <a href="https://console.cloud.google.com/auth/overview/personal" target="_blank" rel="noopener">Google Auth Platform → Personal</a> e crie um <b>projeto novo</b> (projeto antigo não pode ser convertido). Tipo de app: <b>App para computador</b>.</li>
+          <li><b>Copie o Client ID e o Client Secret</b> antes de fechar a janela.</li>
+          <li><b>Ative as duas APIs</b>, com o projeto novo selecionado no topo: em APIs e serviços → <a href="https://console.cloud.google.com/apis/library" target="_blank" rel="noopener">Biblioteca</a>, ative <b>YouTube Data API v3</b> e <b>YouTube Analytics API</b>.</li>
+          <li><b>Crie a API key</b> em <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credenciais</a> → "Criar credenciais" → "Chave de API". Restrinja a chave só às duas APIs do YouTube.</li>
+          <li><b>Configure o VolktraEditor</b>: cole aqui em cima a API key, o Client ID e o Client Secret e clique em <b>Salvar</b>.</li>
+          <li><b>Conecte</b>: clique em <b>"+ Conectar canal"</b>, escolha a mesma conta e o canal certo e marque todas as permissões.</li>
+          <li><b>Libere cada função</b>: cada tela pede a própria permissão (Painel, Upload, SEO, Engajamento). Clique em <b>"Dar permissão"</b> quando aparecer.</li>
+        </ol>
+
+        <h3 class="yt-opcao">Erros comuns</h3>
+        <ul class="yt-erros">
+          <li><b>403 access_denied</b>: o app está em modo Teste. Na opção 1, clique em "Publicar app"; ou crie um projeto Personal novo (opção 2).</li>
+          <li><b>redirect_uri_mismatch</b>: o cliente não é do tipo App para computador. Crie um cliente Desktop.</li>
+          <li><b>invalid_client</b>: o Client ID e o Secret não são do mesmo cliente.</li>
+          <li><b>API não ativada</b>: ative as duas APIs no projeto que você está usando.</li>
+          <li><b>Conectou o canal errado</b>: remova a conexão e conecte de novo com a conta certa.</li>
+        </ul>
+        <p class="dica" style="margin:14px 0 0">Nunca compartilhe o Client Secret nem a API key.</p>
       </details>
 
       <details class="bloco">
