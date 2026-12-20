@@ -116,13 +116,15 @@ let SEG = null, DET = null;
 async function carregarModelos() {
   if (TIPO) {
     const arq = path.join(RAIZ, 'modelos-voz', 'Xenova', 'modnet', 'onnx', 'model.onnx');
-    if (!fs.existsSync(arq)) { // 1ª vez: baixa pelo transformers (mesma pasta dos modelos do Whisper)
-      console.log('Baixando o modelo de recorte de pessoa (MODNet, ~25 MB, só na 1ª vez)...');
-      const { transformers } = await import('./dependencias.mjs');
-      const tr = await transformers();
-      await tr.AutoModel.from_pretrained('Xenova/modnet', { dtype: 'fp32' });
-    }
-    SEG = await ort.InferenceSession.create(arq, { logSeverityLevel: 3 });
+    const { baixarModelo, comModeloSaudavel } = await import('./dependencias.mjs');
+    // 1ª vez: baixa para a mesma pasta dos modelos do Whisper (gravação segura: arquivo pela metade nunca fica)
+    const baixar = async () => {
+      if (!fs.existsSync(arq)) console.log('Baixando o modelo de recorte de pessoa (MODNet, ~25 MB, só na 1ª vez)...');
+      await baixarModelo('Xenova/modnet', ['config.json', 'preprocessor_config.json', 'onnx/model.onnx']);
+    };
+    await baixar();
+    // arquivo estragado → apaga e baixa de novo
+    SEG = await comModeloSaudavel('Xenova/modnet', () => ort.InferenceSession.create(arq, { logSeverityLevel: 3 }), undefined, baixar);
   }
   if (ROSTO) DET = await ort.InferenceSession.create(MODELO_ROSTO, { logSeverityLevel: 3 });
 }

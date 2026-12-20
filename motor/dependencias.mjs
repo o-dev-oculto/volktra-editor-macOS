@@ -96,7 +96,7 @@ export async function baixarModelo(modelo, arquivos, avisar = (t) => console.log
     const destino = path.join(PASTA_MODELOS_VOZ, ...String(modelo).split('/'), ...rel.split('/'));
     if (fs.existsSync(destino) && fs.statSync(destino).size > 0) continue;
     fs.mkdirSync(path.dirname(destino), { recursive: true });
-    const parcial = destino + '.parcial';
+    const parcial = `${destino}.${process.pid}.parcial`; // um por processo: o instalador por trás e uma transcrição podem baixar juntos
     let ultimoErro = null;
     for (let tentativa = 1; tentativa <= 3; tentativa++) {
       try {
@@ -112,7 +112,11 @@ export async function baixarModelo(modelo, arquivos, avisar = (t) => console.log
         await pipeline(Readable.fromWeb(r.body), contar, fs.createWriteStream(parcial)); // espera gravar e fechar
         const tam = fs.statSync(parcial).size;
         if (!tam || (total && tam !== total)) throw new Error(`veio incompleto (${tam} de ${total} bytes)`);
-        fs.renameSync(parcial, destino);
+        try { fs.renameSync(parcial, destino); } catch (e) {
+          // outro processo terminou primeiro (e pode estar com o arquivo aberto): vale o dele, se estiver inteiro
+          if (!(fs.existsSync(destino) && fs.statSync(destino).size === tam)) throw e;
+          fs.rmSync(parcial, { force: true });
+        }
         ultimoErro = null;
         break;
       } catch (e) {

@@ -23,7 +23,7 @@ import os from 'node:os';
 import { spawnSync, spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { exigirFfmpeg, transformers, resolverPasta } from './dependencias.mjs';
+import { exigirFfmpeg, transformers, resolverPasta, carregarWhisper, temWhisper, apagarModelo, ERRO_MODELO_QUEBRADO } from './dependencias.mjs';
 import { limpar } from './fala.mjs';
 
 const SR = 16000;
@@ -38,7 +38,7 @@ if (process.argv.includes('--ajudante')) {
   const responder = (o) => process.stdout.write('R ' + JSON.stringify(o) + '\n');
   const tr = await transformers();
   let asr;
-  try {
+  try { // sem consertar aqui: se o modelo estiver estragado, quem apaga e baixa de novo é o processo principal (1 só)
     asr = await tr.pipeline('automatic-speech-recognition', arg('modelo'), {
       device: 'cpu', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' },
       session_options: { intraOpNumThreads: +arg('threads') || 1, interOpNumThreads: 1 },
@@ -108,7 +108,7 @@ async function principal() {
   // silêncio: RMS do miolo do pedaço abaixo de ~-50 dBFS = nada a reconhecer
   const rms = (a0, a1) => { let s = 0, n = 0; for (let i = a0; i < a1; i += 4) { s += audio[i] * audio[i]; n++; } return Math.sqrt(s / Math.max(1, n)); };
   let pulados = 0;
-  const fila = faltam.filter((ini) => {
+  let fila = faltam.filter((ini) => {
     if (rms(Math.floor(ini * SR), Math.floor(Math.min(DUR, ini + JANELA) * SR)) < 0.003) { parcial.feitos[ini] = { p: [] }; pulados++; return false; }
     return true;
   });
@@ -137,8 +137,15 @@ async function principal() {
     const parar = () => filhos.forEach((f) => { try { f.kill(); } catch {} });
     process.on('SIGINT', () => { parar(); gravar(); process.exit(130); });
     process.on('SIGTERM', () => { parar(); gravar(); process.exit(143); });
-    try {
-      await new Promise((ok, falha) => {
+    // modelo faltando: baixa aqui, 1 vez (os ajudantes rodam juntos e baixariam ao mesmo tempo no mesmo arquivo)
+    if (!temWhisper(MODELO)) {
+      console.log(`Baixando ${MODELO} (só na primeira vez)...`);
+      try { await (await carregarWhisper(MODELO, { device: 'cpu' })).dispose?.(); }
+      catch (e) { console.log('Não consegui baixar o modelo do Whisper:', e.message, '— confira a internet e rode de novo.'); process.exit(1); }
+    }
+    const rodarAjudantes = () => {
+      prox = 0; fila = fila.filter((i0) => !parcial.feitos[i0]);
+      return new Promise((ok, falha) => {
         let vivos = PARALELO, erroFatal = null;
         for (let w = 0; w < PARALELO; w++) {
           const f = spawn(process.execPath, [ARQ, '--ajudante', '--audio', audioArq, '--modelo', MODELO, '--threads', String(threads)], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -174,6 +181,16 @@ async function principal() {
           });
         }
       });
+    };
+    try {
+      try { await rodarAjudantes(); } catch (e) {
+        // arquivo do modelo estragado (download interrompido antes): apaga, baixa de novo aqui e tenta mais 1 vez
+        if (!ERRO_MODELO_QUEBRADO.test(e.message)) throw e;
+        console.log(`O modelo ${MODELO} estava com arquivo estragado (download interrompido). Apagando e baixando de novo...`);
+        apagarModelo(MODELO);
+        await (await carregarWhisper(MODELO, { device: 'cpu' })).dispose?.();
+        await rodarAjudantes();
+      }
     } catch (e) { console.log('O reconhecimento parou:', e.message); process.exit(1); }
     // algum pedaço ficou sem resposta (ajudante caiu no fim)? não grava resultado incompleto
     if (inicios.some((i0) => !parcial.feitos[i0])) { console.log('O reconhecimento parou antes do fim. Rode de novo: continua de onde parou.'); process.exit(1); }

@@ -1417,8 +1417,25 @@ function abrirInterface() {
   if (ARGS.includes('--navegador')) return abrirNoNavegadorPadrao(end);
   abrirJanela(`${end}/?janela=1`, { log: console.log });
 }
+// A última instalação terminou com erro e o instalador mudou depois disso (chegou numa atualização)? Roda ele de novo por trás,
+// escondido: conserta sozinho o que a versão nova corrige (ex.: modelo do Whisper estragado) sem o cliente rodar o instalador.
+// Roda 1 vez por atualização: ele regrava o instalacao.json, que fica mais novo que o instalar.mjs.
+function reconferirInstalacao() {
+  try {
+    const arqInst = path.join(RAIZ, 'motor', 'instalacao.json'), script = path.join(RAIZ, 'motor', 'instalar.mjs');
+    if (!fs.existsSync(arqInst) || !fs.existsSync(script)) return;
+    const inst = JSON.parse(fs.readFileSync(arqInst, 'utf8'));
+    if (!inst?.erros?.length || fs.statSync(script).mtimeMs <= fs.statSync(arqInst).mtimeMs) return;
+    console.log('  A última instalação teve erro: conferindo de novo por trás com a versão nova...');
+    const p = spawn(process.execPath, [script], { cwd: RAIZ, windowsHide: true, stdio: 'ignore' });
+    p.on('close', (c) => console.log(c === 0 ? '  Instalação conferida: tudo certo.' : '  A conferência da instalação ainda achou problema (motor/instalacao.json).'));
+    p.on('error', () => {});
+  } catch {}
+}
+
 servidor.listen(PORTA, '127.0.0.1', () => {
   try { const n = sincronizarFontes(); if (n) console.log(`  Kit Premium: ${n} fontes copiadas para a biblioteca.`); } catch {}
+  reconferirInstalacao();
   console.log(`\n  VolktraEditor rodando em http://localhost:${PORTA}\n  ${MODO_JANELA ? '(fecha junto com a janela do programa)' : '(feche esta janela para desligar)'}\n`);
   abrirInterface();
 });
