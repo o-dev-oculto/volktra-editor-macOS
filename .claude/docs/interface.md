@@ -68,6 +68,11 @@
   Um vídeo por vez (fila), botão cancelar (mata o processo e o que ele abriu), andamento ao vivo num painel,
   resumo final com dúvidas/avisos e campo **"Quer mudar alguma coisa?"** (pede um ajuste = nova rodada com o pedido do usuário).
   Estado em `projetos\video-<nome>\trabalho\claude.json`. Status: `na-fila`, `editando`, `pronto`, `erro`.
+  **"↻ Continuar de onde parou"** (vídeos, estilos, perfis): tarefa que parou no meio depois de chamar a IA (limite de uso da conta,
+  erro, cancelada, programa fechado) fica com `podeRetomar` no claude.json; `POST .../editar|criar|gerar { retomar: true }` faz a mesma
+  tarefa (mesmo ajuste) continuar: Claude = `--resume <sessao>` (id da conversa guardado em `sessao`) + pedido curto; outras IAs ou conversa
+  sumida = pedido inteiro + lista do que já foi feito (`retomada.feito`), com a ordem de não refazer nem criar outro id. `limite.renova` =
+  hora em que a conta volta (do `rate_limit_event`), mostrada no erro. "Começar do zero" continua existindo (pede confirmação).
   "Pronto" depende do tipo (`saidaDoPedido` no servidor): `video_editado.mp4`; cortes = `cortes\cortes.json`; carrossel = `carrossel\carrossel.json`.
   **IA, modelo e esforço** (`interface\ias.mjs`, ver `.claude\docs\ias.md`): seletor "Assistente de IA" (`.sel-ia`) no menu lateral e
   seletores de modelo/esforço no menu lateral e ao lado de todo seletor de modelo (o `.sel-esforco` é criado sozinho do lado de cada

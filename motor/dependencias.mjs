@@ -23,7 +23,8 @@ export const PASTA_CLAUDE = PASTA_CLAUDE_SO;
 // --pasta video-NOME (ou projetos\video-NOME, ou caminho completo) → caminho da pasta.
 // Procura primeiro em projetos\; se não achar, usa a partir da pasta principal (ex.: interface\amostras-trabalho).
 export function resolverPasta(nome = '.') {
-  if (path.isAbsolute(nome)) return nome;
+  // normalizado: "C:/x/y" vira "C:\x\y" (quem compara caminhos com path.sep, ex.: as imagens do animado.mjs, precisa do mesmo jeito)
+  if (path.isAbsolute(nome)) return path.resolve(nome);
   const emProjetos = path.resolve(PROJETOS, nome);
   const daRaiz = path.resolve(RAIZ, nome);
   if (fs.existsSync(emProjetos)) return emProjetos;

@@ -4618,6 +4618,7 @@ const B = (() => {
       const acoes = [];
       if (ocupado) acoes.push(`<button class="botao" onclick="abrirEdicao('${p.id}','estilo')">Acompanhar</button>`);
       else if (p.pronto) acoes.push(`<button class="botao" onclick="assistirUrl('/estilos-importados/${p.id}/exemplo.mp4?v=${p.versao}','vertical')">▶ Ver exemplo</button>`, `<button class="botao fantasma" onclick="abrirEdicao('${p.id}','estilo')">Editar / ajustar</button>`);
+      else if (p.status === 'erro' && p.podeRetomar) acoes.push(`<button class="botao" onclick="editarAgora('${p.id}',null,'','estilo',{ retomar: true })" title="A IA continua do ponto em que parou (não refaz o que já foi feito)">↻ Continuar de onde parou</button>`, `<button class="botao fantasma" onclick="abrirEdicao('${p.id}','estilo')">Ver o que houve</button>`);
       else if (p.status === 'erro') acoes.push(`<button class="botao" onclick="abrirEdicao('${p.id}','estilo')">Ver o que houve</button>`);
       else if (!['enviando', 'baixando', 'erro-download'].includes(p.status)) acoes.push(`<button class="botao" onclick="editarAgora('${p.id}',null,'','estilo')">✨ Criar estilo agora</button>`);
       acoes.push(`<button class="botao fantasma" onclick="fetch('/api/estilos/${p.id}/abrir',{method:'POST'})">Abrir pasta</button>`);
@@ -5234,7 +5235,7 @@ async function montarModelos() {
 montarModelos();
 
 /* ================= MOSTRADOR DE USO DA IA (menu lateral) =================
-   Quanto já foi usado da conta (Claude: janela de 5 horas e semana, medido na última tarefa; Antigravity: semana, a qualquer hora)
+   Quanto já foi usado da conta, ao vivo (Claude: janela de 5 horas e semana, pelo "claude -p /usage", que não gasta nada; Antigravity: semana)
    e os tokens que o VolktraEditor gastou hoje e em 7 dias (todas as IAs). GET /api/ia/uso (interface\ias.mjs → usoIA). */
 const fmtTokens = (n) => { n = +n || 0; if (n < 1000) return String(n); if (n < 1e6) return (n / 1000).toFixed(n < 10000 ? 1 : 0).replace('.', ',').replace(/,0$/, '') + ' mil'; return (n / 1e6).toFixed(1).replace('.', ',').replace(/,0$/, '') + ' mi'; };
 const quandoRenova = (t) => {
@@ -5255,7 +5256,9 @@ async function montarUso() {
     partes.push(`<div class="uso-linha"><span>${esc(j.nome)}</span><b>${pct}% usado</b></div>`
       + `<div class="uso-barra"><i class="${cls}" style="width:${Math.max(2, pct)}%"></i></div><small>${esc(quandoRenova(j.renova))}${j.bloqueado ? ' · limite atingido' : ''}</small>`);
   }
-  if (janelas.length && u.conta && !u.conta.agora) partes.push(`<small>medido na última tarefa, às ${new Date(u.conta.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>`);
+  // número guardado (não deu para perguntar agora): diz QUANDO foi medido, com a data se não for de hoje
+  if (janelas.length && u.conta && !u.conta.agora) { const m = new Date(u.conta.em), hh = m.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    partes.push(`<small>medido ${m.toDateString() === new Date().toDateString() ? 'hoje' : 'em ' + m.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hh} (pode estar desatualizado)</small>`); }
   if (!janelas.length) partes.push(`<small>${u.informa ? `Aparece depois da primeira tarefa com o ${esc(u.nome)}.` : `O ${esc(u.nome)} não informa quanto sobra da conta: veja no site dele.`}</small>`);
   const t = (x) => `${fmtTokens(x.tokens)} tokens${x.tarefas ? ` · ${x.tarefas} ${x.tarefas > 1 ? 'tarefas' : 'tarefa'}` : ''}`;
   partes.push(`<div class="uso-linha"><span>Hoje</span><b>${t(u.hoje)}</b></div>`, `<div class="uso-linha"><span>7 dias</span><b>${t(u.semana)}</b></div>`);
@@ -5338,7 +5341,10 @@ async function atualizarEdicao() {
   // resultado
   const resumo = !ocupado && e.resumo ? e.resumo : '';
   $('#pe-resumo').textContent = resumo; $('#pe-resumo').classList.toggle('escondido', !resumo);
-  const erro = status === 'erro' ? (e.erro || 'A edição parou.') + (e.negados?.length ? `\n\nComandos bloqueados por segurança:\n- ${e.negados.join('\n- ')}` : '') : '';
+  // limite da conta: a hora em que ele volta (vem do rate_limit_event do Claude) + a dica de continuar
+  const volta = status === 'erro' && e.limite?.renova > Date.now() ? `\n\nO limite volta ${new Date(e.limite.renova).toDateString() === new Date().toDateString() ? 'hoje' : 'em ' + new Date(e.limite.renova).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hora(e.limite.renova)}.` : '';
+  const dica = status === 'erro' && e.podeRetomar ? '\n\nO que já foi feito ficou guardado: clique em "↻ Continuar de onde parou" (se foi o limite de uso, quando ele voltar).' : '';
+  const erro = status === 'erro' ? (e.erro || 'A edição parou.') + volta + dica + (e.negados?.length ? `\n\nComandos bloqueados por segurança:\n- ${e.negados.join('\n- ')}` : '') : '';
   $('#pe-erro').textContent = erro; $('#pe-erro').classList.toggle('escondido', !erro);
   $('#pe-ajuste').classList.toggle('escondido', ocupado || !temVideo);
   $('#pe-modelo').classList.toggle('escondido', ocupado);
@@ -5350,7 +5356,9 @@ async function atualizarEdicao() {
     else if (temVideo && ehEstilo) acoes.push(`<a class="botao fantasma" href="/estilos-importados/${id}/exemplo.mp4?baixar">Baixar exemplo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Ver exemplo</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere se o estilo está completo e funcionando (não refaz)">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
     else if (temVideo && proj && temPecas(proj)) acoes.push(`<button class="botao fantasma" onclick="abrirPecas('${id}')">${proj.tipo === 'cortes' ? '▶ Ver cortes' : '🖼 Ver slides'}</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere o resultado e o pedido. Só refaz se achar problema.">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
     else if (temVideo) acoes.push(`<a class="botao fantasma" href="/projetos/${id}/legenda.srt?baixar">Baixar legenda .srt</a>`, `<a class="botao fantasma" href="/projetos/${id}/video_editado.mp4?baixar">Baixar vídeo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Assistir</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere formato, volume, legenda e o pedido. Só refaz se achar problema.">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
-    if (status === 'erro' || (!temVideo && status === 'aguardando')) acoes.push(`<button class="botao" id="pe-de-novo">${status === 'erro' ? 'Tentar de novo' : ehEstilo ? '✨ Criar estilo agora' : ehPerfil ? '✨ Criar perfil agora' : '✨ Editar agora'}</button>`);
+    // parou no meio (limite de uso da conta, programa fechado): continuar de onde parou, sem começar do zero
+    if (status === 'erro' && e.podeRetomar) acoes.push('<button class="botao fantasma" id="pe-de-novo" title="Começa a tarefa inteira de novo, sem aproveitar o que já foi feito">Começar do zero</button>', '<button class="botao" id="pe-retomar" title="A IA continua do ponto em que parou (não refaz o que já foi feito)">↻ Continuar de onde parou</button>');
+    else if (status === 'erro' || (!temVideo && status === 'aguardando')) acoes.push(`<button class="botao" id="pe-de-novo">${status === 'erro' ? 'Tentar de novo' : ehEstilo ? '✨ Criar estilo agora' : ehPerfil ? '✨ Criar perfil agora' : '✨ Editar agora'}</button>`);
   }
   $('#pe-acoes').innerHTML = acoes.join('');
   $('#pe-cancelar') && ($('#pe-cancelar').onclick = async () => { if (confirm(ehEstilo ? 'Cancelar a criação deste estilo?' : ehPerfil ? 'Cancelar a criação deste perfil?' : 'Cancelar a edição deste vídeo?')) { await fetch(`${base}/cancelar`, { method: 'POST' }); atualizarEdicao(); } });
@@ -5359,7 +5367,8 @@ async function atualizarEdicao() {
     const p = PROJETOS.find(x => x.id === id); assistir(id, p?.orientacao || 'vertical');
   });
   $('#pe-conferir') && ($('#pe-conferir').onclick = () => editarAgora(id, null, '', PE.tipo));
-  $('#pe-de-novo') && ($('#pe-de-novo').onclick = () => editarAgora(id, null, e.ajuste || '', PE.tipo));
+  $('#pe-de-novo') && ($('#pe-de-novo').onclick = () => { if (!e.podeRetomar || confirm('Começar do zero? A IA faz tudo de novo, sem aproveitar o que já foi feito (gasta mais).')) editarAgora(id, null, e.ajuste || '', PE.tipo); });
+  $('#pe-retomar') && ($('#pe-retomar').onclick = () => editarAgora(id, null, '', PE.tipo, { retomar: true }));
   $('#pe-enviar-ajuste') && ($('#pe-enviar-ajuste').onclick = () => {
     const txt = $('#pe-ajuste-txt').value.trim();
     if (!txt) { $('#pe-ajuste-txt').focus(); $('#pe-ajuste-txt').placeholder = 'Escreva aqui o que você quer mudar…'; return; }

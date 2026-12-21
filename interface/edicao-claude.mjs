@@ -77,7 +77,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     try {
       const e = JSON.parse(fs.readFileSync(arqEstado(id), 'utf8'));
       // servidor foi fechado no meio da edição
-      if (e.status === 'editando' || e.status === 'na-fila') Object.assign(e, { status: 'erro', erro: 'A edição foi interrompida (a interface foi fechada). Clique em "Tentar de novo".' });
+      if (e.status === 'editando' || e.status === 'na-fila') Object.assign(e, { status: 'erro', erro: 'A tarefa foi interrompida (o programa foi fechado no meio). Clique em "Continuar de onde parou".', podeRetomar: e.status === 'editando' });
       trabalhos.set(id, e);
       return e;
     } catch { return null; }
@@ -202,6 +202,27 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     ];
     return [...base, '', ...tarefa, '', ...fim].join('\n');
   }
+
+  // CONTINUAR DE ONDE PAROU (limite de uso da conta, programa fechado, cancelado): o que a IA já tinha feito, para não começar do zero.
+  // Claude com o id da conversa = --resume (ele lembra de tudo) + o pedido curto; sem ele (outra IA, conversa sumiu) = pedido inteiro + este bloco.
+  const MARCA_RETOMAR = '↻ Continuar de onde parou'; // as etapas antes desta linha são da vez anterior (já estão em retomada.feito)
+  function blocoRetomada(r, curto) {
+    const feito = (r.feito || []).map((x) => `- ${x}`);
+    const regras = [
+      'NÃO comece do zero. Antes de tudo, olhe o que já existe nos arquivos (a pasta do trabalho e o que as etapas citam) e continue do passo em que parou.',
+      'Não refaça o que já está pronto e não crie de novo o que já existe: um estilo, cena, modelo ou arquivo que você já criou continua com o MESMO id/nome',
+      '(nunca crie um segundo). Se um arquivo ficou pela metade (ex.: um render cortado, um JSON incompleto), termine ou corrija ele.',
+      'Comando de render/transcrição que parou no meio: rode o mesmo de novo (o motor continua de onde parou).',
+    ];
+    if (curto) return [`A tarefa parou no meio (${r.motivo || 'interrompida'}). Agora dá para continuar.`, ...regras,
+      'Siga o pedido original desta conversa até o fim, inclusive a última mensagem para o usuário.'].join('\n');
+    return ['CONTINUANDO UMA TAREFA QUE PAROU NO MEIO' + (r.motivo ? ` (motivo: ${r.motivo})` : '') + '.',
+      ...(feito.length ? ['O que já tinha sido feito antes de parar (as últimas etapas, em ordem):', ...feito] : []), ...regras,
+      'O pedido original vem a seguir.', ''].join('\n');
+  }
+  // resumo das etapas de uma tarefa (para a próxima continuar): o que a IA disse e fez, sem as linhas do sistema
+  const resumoFeito = (e) => [...(e.retomada?.feito || []), ...(e.etapas || []).slice(e.retomada ? (e.etapas || []).findLastIndex((x) => x.texto === MARCA_RETOMAR) + 1 : 0).filter((x) => x.tipo === 'claude' || x.tipo === 'acao')
+    .map((x) => String(x.texto).replace(/\s+/g, ' ').slice(0, 220))].slice(-40);
 
   // frase amigável para cada ferramenta que o Claude usa
   function descreverFerramenta(nome, inp = {}) {
@@ -384,12 +405,16 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     etapa(e, 'sistema', `Chamando o ${A.nome}...`);
     gravar(id);
 
-    const saidaAntes = (() => { try { return fs.statSync(path.join(pasta(id), SAIDA(id))).mtimeMs; } catch { return 0; } })();
+    // continuando: a "saída de antes" é a da 1ª vez (o exemplo.mp4/vídeo pode ter saído na vez que parou), e a tarefa é a mesma
+    const r0 = e.retomada, sessao = r0?.sessao && A.retoma ? r0.sessao : '';
+    const antes = e.saidaAntes ??= r0 ? r0.saidaAntes : (() => { try { return fs.statSync(path.join(pasta(id), SAIDA(id))).mtimeMs; } catch { return 0; } })();
+    if (r0) etapa(e, 'sistema', sessao ? 'Continuando de onde parou (a IA lembra da conversa anterior).' : 'Continuando de onde parou (a IA recebe a lista do que já foi feito).');
+    const pedidoOriginal = (opcoes.prompt || montarPrompt)(id, e.ajuste, antes > 0, e);
+    const prompt = !r0 ? pedidoOriginal : sessao ? blocoRetomada(r0, true) : blocoRetomada(r0, false) + pedidoOriginal;
     // o pedido vai pela entrada (sem problema de aspas); cada IA tem o seu jeito de chamar e de contar o andamento (interface\ias.mjs)
-    const { proc, fim } = rodarIA({ ia, modo: 'agente', cwd: RAIZ, modelo: e.modelo || '', esforco: e.esforco || '',
-      prompt: (opcoes.prompt || montarPrompt)(id, e.ajuste, saidaAntes > 0, e),
+    const { proc, fim } = rodarIA({ ia, modo: 'agente', cwd: RAIZ, modelo: e.modelo || '', esforco: e.esforco || '', sessao, prompt,
       aoEvento(ev) {
-        if (ev.tipo === 'init') etapa(e, 'sistema', `${A.nome} conectado${ev.modelo ? ` (${ev.modelo})` : ''}`);
+        if (ev.tipo === 'init') { if (ev.sessao) e.sessao = ev.sessao; etapa(e, 'sistema', `${A.nome} conectado${ev.modelo ? ` (${ev.modelo})` : ''}`); }
         else if (ev.tipo === 'mensagem') etapa(e, 'claude', ev.texto);
         else if (ev.tipo === 'ferramenta') etapa(e, 'acao', descreverFerramenta(ev.nome, ev.input));
         else if (ev.tipo === 'erro' && ev.texto) etapa(e, 'sistema', `${A.curto}: ${String(ev.texto).slice(0, 300)}`);
@@ -403,16 +428,25 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       if (r.tokens?.total) e.tokens = r.tokens.total;
       if (r.negados?.length) e.negados = r.negados;
       const stderr = [...r.erros, r.stderr].filter(Boolean).join('\n'), codigo = r.codigo;
+      if (r.sessao) e.sessao = r.sessao;
       rodando = null;
+      // a conversa anterior não existe mais (apagada, outro computador): continua pela lista do que já foi feito
+      if (sessao && !r.ok && !e.cancelado && /no conversation found|session[^\n]{0,30}not found|could not (find|resume)/i.test([stderr, r.texto].join('\n'))) {
+        etapa(e, 'sistema', 'Não achei a conversa anterior: continuando pelo que já está nos arquivos.');
+        delete e.retomada.sessao; gravar(id);
+        return chamarClaude(id, e);
+      }
       const agora = (() => { try { return fs.statSync(path.join(pasta(id), SAIDA(id))).mtimeMs; } catch { return 0; } })();
-      const gerou = agora > saidaAntes;
+      const gerou = agora > antes;
       e.fim = Date.now();
       e.refeito = gerou;
       // já existia e o Claude só conferiu (estava ok / o ajuste já estava feito) = pronto também
-      if (e.cancelado) Object.assign(e, { status: 'erro', erro: 'Edição cancelada.' });
+      if (e.cancelado) Object.assign(e, { status: 'erro', erro: 'Edição cancelada.', podeRetomar: true });
       else if (e.resultado?.ok && agora > 0) { e.status = 'pronto'; e.resumo = e.resultado.texto; }
       else {
         e.status = 'erro';
+        e.podeRetomar = true; // parou no meio (limite da conta, erro): dá para continuar de onde parou
+        if (r.limite) e.limite = r.limite;
         e.resumo = e.resultado?.texto || null;
         e.erro = traduzirErro(ia, e.resultado?.ok ? (e.resultado.texto || `O ${A.nome} terminou, mas o ${SAIDA(id)} não foi gerado.`)
           : [stderr, e.resultado?.texto].filter(Boolean).join('\n') || `código ${codigo}`);
@@ -460,8 +494,19 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       if (!iaInstalada(ia)) throw new Error(traduzirErroIA(ia, 'ENOENT'));
       const historico = atual?.historico || [];
       if (atual?.fim) historico.push({ inicio: atual.inicio, fim: atual.fim, status: atual.status, ajuste: atual.ajuste || null });
-      const e = { status: 'na-fila', pedidoEm: Date.now(), ajuste: String(ajuste || '').trim().slice(0, 2000) || null, ...(extra.guardarNoPerfil && String(ajuste || '').trim() ? { guardarNoPerfil: true } : {}), ia, modelo: modelo || null, esforco: esforco || null, etapas: [], historico: historico.slice(-20) };
+      // CONTINUAR DE ONDE PAROU: mesma tarefa (mesmo ajuste), com o que já foi feito e o id da conversa (se for a mesma IA)
+      const retomar = !!extra.retomar && atual?.status === 'erro' && !!atual.podeRetomar;
+      if (retomar) ajuste = atual.ajuste || '';
+      const retomada = retomar ? {
+        feito: resumoFeito(atual), motivo: String(atual.erro || '').split('\n')[0].slice(0, 200),
+        sessao: (atual.ia || 'claude') === ia ? atual.sessao || atual.retomada?.sessao || null : null,
+        // o resultado já existia ANTES da tarefa que parou? (decide o pedido: criar x só conferir)
+        // (parou antes de chamar a IA: o arquivo ainda é o de antes)
+        saidaAntes: atual.saidaAntes ?? (() => { try { return fs.statSync(path.join(pasta(id), SAIDA(id))).mtimeMs; } catch { return 0; } })(),
+      } : null;
+      const e = { status: 'na-fila', pedidoEm: Date.now(), ...(retomada ? { retomada } : {}), ajuste: String(ajuste || '').trim().slice(0, 2000) || null, ...((extra.guardarNoPerfil || (retomar && atual.guardarNoPerfil)) && String(ajuste || '').trim() ? { guardarNoPerfil: true } : {}), ia, modelo: modelo || null, esforco: esforco || null, etapas: [], historico: historico.slice(-20) };
       trabalhos.set(id, e);
+      if (retomar) { e.etapas.push(...(atual.etapas || []).slice(-150)); etapa(e, 'sistema', MARCA_RETOMAR); }
       etapa(e, 'sistema', (e.ajuste ? `Ajuste pedido: ${e.ajuste}` : 'Edição pedida') + ` · IA: ${adaptador(ia).nome}`
         + ` · modelo: ${nomeModelo(ia, modelo)} · esforço: ${nomeEsforco(ia, esforco)}`);
       gravar(id);

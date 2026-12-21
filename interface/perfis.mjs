@@ -466,10 +466,11 @@ export function criarPerfis({ RAIZ: raiz = RAIZ, PROJETOS, criarEditor, baixarLi
     fs.writeFileSync(path.join(pasta, 'roteiro.txt'), pedido.roteiro);
   }
 
-  function iniciar(id, { ajuste = '', modelo = '' } = {}) {
+  // retomar = continuar uma criação que parou no meio (limite de uso da conta, programa fechado): não prepara o piloto de novo
+  function iniciar(id, { ajuste = '', modelo = '', retomar = false } = {}) {
     const ped = lerPedido(id);
-    if (ped.piloto && !ajuste) prepararPiloto(id);
-    return criador.iniciar(id, ajuste, modelo);
+    if (ped.piloto && !ajuste && !retomar) prepararPiloto(id);
+    return criador.iniciar(id, ajuste, modelo, '', { retomar });
   }
 
   async function rotas(req, res, rota, url, { json, lerCorpo }) {
@@ -556,7 +557,7 @@ export function criarPerfis({ RAIZ: raiz = RAIZ, PROJETOS, criarEditor, baixarLi
         }
         const pedido = { ...ped, status: 'aguardando' };
         gravarJson(path.join(P, 'pedido.json'), pedido);
-        return json(res, 200, iniciar(id, { ajuste, modelo: String(d.modelo || '') })), true;
+        return json(res, 200, iniciar(id, { ajuste, modelo: String(d.modelo || ''), retomar: d.retomar === true })), true;
       }
       if (acao === '/edicao' && req.method === 'GET') return json(res, 200, criador.estado(id) || { status: baixando.has(id) ? 'na-fila' : null, etapas: baixando.has(id) ? [{ t: Date.now(), tipo: 'sistema', texto: baixando.get(id).erro ? `Não consegui baixar o vídeo: ${baixando.get(id).erro}` : `Baixando o vídeo de referência: ${baixando.get(id).pct || 0}%` }] : [] }), true;
       if (acao === '/cancelar' && req.method === 'POST') return json(res, 200, { ok: criador.cancelar(id) }), true;

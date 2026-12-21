@@ -233,7 +233,7 @@ async function listarImportacoes() {
       embutido: !!pedido.embutido, baseDe: pedido.baseDe || null, doPrompt: !!pedido.doPrompt,
       origem: pedido.origem || null, baixando: dl ? { pct: Math.round(dl.pct || 0), erro: dl.erro || null } : null,
       estilo, pronto, status, criadoEm: pedido.criadoEm || (await fsp.stat(pasta)).birthtime.toISOString(),
-      ultimaEtapa: ed?.etapas?.at(-1)?.texto || null, posicaoFila: ed?.posicaoFila || 0,
+      ultimaEtapa: ed?.etapas?.at(-1)?.texto || null, posicaoFila: ed?.posicaoFila || 0, podeRetomar: ed?.status === 'erro' && !!ed.podeRetomar,
       versao: pronto ? Math.round(fs.statSync(path.join(pasta, 'exemplo.mp4')).mtimeMs) : 0,
     });
   }
@@ -1149,7 +1149,8 @@ const servidor = http.createServer(async (req, res) => {
       }
       if (acao === 'criar' && req.method === 'POST') {
         const d = JSON.parse((await lerCorpo(req)) || '{}');
-        try { const r = criadorEstilos.iniciar(id, d.ajuste, String(d.modelo || '')); if (String(d.ajuste || '').trim()) anotarAjuste(id, String(d.ajuste).trim()); return json(res, 200, r); }
+        // retomar: true = continuar uma criação/ajuste que parou no meio (limite de uso da conta, programa fechado)
+        try { const r = criadorEstilos.iniciar(id, d.ajuste, String(d.modelo || ''), '', { retomar: d.retomar === true }); if (String(d.ajuste || '').trim() && d.retomar !== true) anotarAjuste(id, String(d.ajuste).trim()); return json(res, 200, r); }
         catch (e) { return json(res, 400, { erro: e.message }); }
       }
       if (acao === 'edicao' && req.method === 'GET') return json(res, 200, criadorEstilos.estado(id) || { status: null, etapas: [] });
@@ -1163,7 +1164,7 @@ const servidor = http.createServer(async (req, res) => {
     // GET /api/claude — a IA escolhida (Claude Code, Codex, Antigravity, Gemini CLI), as instaladas e os modelos/esforços dela (interface\ias.mjs)
     if (rota === '/api/claude' && req.method === 'GET') return json(res, 200, infoIA());
     // GET /api/ia/uso — mostrador: quanto sobra da conta da IA escolhida (se ela informa) e os tokens gastos hoje/7 dias
-    if (rota === '/api/ia/uso' && req.method === 'GET') return json(res, 200, usoIA());
+    if (rota === '/api/ia/uso' && req.method === 'GET') return json(res, 200, await usoIA());
     // POST /api/claude/escolha { ia?, modelo?, esforco? } — IA, modelo e esforço que valem para TUDO que o app pede à IA
     if (rota === '/api/claude/escolha' && req.method === 'POST') {
       let d = {}; try { d = JSON.parse((await lerCorpo(req, 10_000)) || '{}'); } catch {}
@@ -1196,7 +1197,7 @@ const servidor = http.createServer(async (req, res) => {
         try { await new Promise((ok, falha) => { const p = spawn(process.execPath, [path.join(RAIZ, 'motor', 'aovivo.mjs'), '--pasta', pasta, '--juntar'], { windowsHide: true }); p.on('close', (c) => (c === 0 ? ok() : falha(new Error('Não consegui juntar a gravação da live.')))); }); }
         catch (e) { return json(res, 400, { erro: e.message }); }
       }
-      try { return json(res, 200, editor.iniciar(slug(m[1]), d.ajuste, String(d.modelo || ''), '', { guardarNoPerfil: d.guardarNoPerfil === true })); }
+      try { return json(res, 200, editor.iniciar(slug(m[1]), d.ajuste, String(d.modelo || ''), '', { guardarNoPerfil: d.guardarNoPerfil === true, retomar: d.retomar === true })); }
       catch (e) { return json(res, 400, { erro: e.message }); }
     }
     // GET /api/projetos/<id>/previsto?ajuste=1 — quanto uma edição do Claude costuma levar (mediana das últimas do mesmo tipo)

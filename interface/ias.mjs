@@ -6,10 +6,10 @@
 //
 // Cada IA é um ADAPTADOR: como chamar o programa dela sem janela (modo "agente" = edita arquivos e roda o motor;
 // modo "pergunta" = só devolve texto, sem ferramentas) e como ler o andamento (JSON linha a linha) num formato único:
-//   { tipo: 'init', modelo } · { tipo: 'pensando' } · { tipo: 'delta', texto } · { tipo: 'mensagem', texto }
+//   { tipo: 'init', modelo, sessao? } · { tipo: 'pensando' } · { tipo: 'delta', texto } · { tipo: 'mensagem', texto }
 //   { tipo: 'ferramenta', nome, input } (nome/input no jeito do Claude: Bash{command}, Write/Edit/Read{file_path})
 //   { tipo: 'erro', texto } · { tipo: 'fim', ok, texto, custo, turnos, negados }
-// rodarIA() chama o adaptador e devolve { proc, fim: Promise<{ codigo, ok, texto, custo, turnos, negados, stderr }> }.
+// rodarIA() chama o adaptador e devolve { proc, fim: Promise<{ codigo, ok, texto, custo, turnos, negados, stderr, sessao, limite }> } (sessao = id da conversa, só no Claude; limite = { renova } se a conta travou).
 //
 // Opções que mudam de versão para versão de cada programa só entram se o "--help" dele mostrar (temOpcao):
 // uma opção desconhecida faria o programa sair com erro e nada rodaria.
@@ -135,15 +135,17 @@ const ADAPTADORES = {
     modelos: { '': 'Padrão da conta', fable: 'Fable', opus: 'Opus — mais caprichado', sonnet: 'Sonnet — equilíbrio', haiku: 'Haiku — mais rápido, gasta menos' },
     esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' },
     esforcoOk: () => temOpcao('claude', [], '--effort'),
-    args(modo, { modelo, esforco }) {
+    // sessao = id da conversa de uma tarefa que parou no meio (limite de uso, programa fechado...): --resume continua nela
+    retoma: true,
+    args(modo, { modelo, esforco, sessao }) {
       const m = [...(modelo ? ['--model', modelo] : []), ...(esforco && this.esforcoOk() ? ['--effort', esforco] : [])];
       return modo === 'agente'
-        ? ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', ...m, '--allowedTools', ...FERRAMENTAS_CLAUDE.map(aspas)]
+        ? ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', ...m, ...(sessao && /^[\w-]+$/.test(sessao) ? ['--resume', sessao] : []), '--allowedTools', ...FERRAMENTAS_CLAUDE.map(aspas)]
         : ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '""', '--no-session-persistence', ...m];
     },
     ler(j, s) {
       const ev = [];
-      if (j.type === 'system' && j.subtype === 'init') ev.push({ tipo: 'init', modelo: j.model || '' });
+      if (j.type === 'system' && j.subtype === 'init') ev.push({ tipo: 'init', modelo: j.model || '', sessao: j.session_id || '' });
       if (j.type === 'stream_event') {
         const x = j.event || {};
         if (x.type === 'content_block_start' && x.content_block?.type === 'thinking') ev.push({ tipo: 'pensando' });
@@ -156,7 +158,7 @@ const ADAPTADORES = {
       if (j.type === 'rate_limit_event' && j.rate_limit_info?.unifiedWindows) {
         const nomes = { five_hour: 'Janela de 5 horas', seven_day: 'Semana', seven_day_opus: 'Semana (Opus)', seven_day_sonnet: 'Semana (Sonnet)' };
         ev.push({ tipo: 'limite', janelas: Object.entries(j.rate_limit_info.unifiedWindows).map(([id, w]) => ({ id, nome: nomes[id] || id,
-          usado: Math.max(0, Math.min(1, +w.utilization || 0)), renova: w.resetsAt ? w.resetsAt * 1000 : null, bloqueado: w.status && w.status !== 'allowed' })) });
+          usado: Math.max(0, Math.min(1, +w.utilization || 0)), renova: w.resetsAt ? w.resetsAt * 1000 : null, bloqueado: !!w.status && !/^allowed/.test(w.status) })) });
       }
       if (j.type === 'assistant') for (const c of j.message?.content || []) {
         if (c.type === 'text' && c.text.trim() && !s.viuDelta) ev.push({ tipo: 'mensagem', texto: c.text.trim() });
@@ -366,7 +368,7 @@ export function traduzirErroIA(ia, txt) {
     return `O Google pediu para confirmar a sua conta antes de liberar o ${A.nome}. Abra um terminal, digite  ${comandoEntrar(ia)} , abra o link de confirmação que aparecer (ou entre em myaccount.google.com), confirme e rode o comando de novo. Se não der, use outra conta Google pessoal.`;
   if (/not logged in|\/login|authenticat|unauthori[sz]ed|invalid api key|oauth|sign ?in|login required|\b401\b/i.test(t))
     return `O ${A.nome} não está conectado à sua conta. Abra um terminal na pasta do VolktraEditor, digite  ${comandoEntrar(ia)}  e entre com a sua ${A.conta}. Depois tente de novo.`;
-  if (/usage limit|rate limit|limit reached|quota|overloaded|resource.?exhausted|\b429\b/i.test(t))
+  if (/usage limit|rate limit|limit reached|hit your (\w+ )?limit|limit[^\n]{0,40}resets|out of (extra )?usage|credit balance is too low|quota|overloaded|resource.?exhausted|\b429\b/i.test(t))
     return `O limite de uso da sua conta (${A.nome}) acabou por agora, ou o serviço está ocupado. Espere um pouco e tente de novo.`;
   if (/ENOENT|not recognized|não é reconhecido|command not found|: not found/i.test(t))
     return `Não encontrei o ${A.nome} neste computador. Rode o "${atalho('Instalar')}" e escolha essa IA (ou escolha outra no menu lateral).`;
@@ -375,8 +377,9 @@ export function traduzirErroIA(ia, txt) {
 
 // ---------------------------------------------------------------- USO: tokens gastos e quanto sobra da conta (mostrador do menu lateral)
 // projetos\uso-ia.json = { dias: { 'AAAA-MM-DD': { <ia>: { tokens, tarefas } } }, limites: { <ia>: { janelas, em } } }
-// Quanto sobra da conta: Claude manda a cada tarefa (rate_limit_event: janela de 5 horas e semana), Antigravity responde quando
-// pergunta (agy usage --json), Codex e Gemini CLI não informam (fica só o que o VolktraEditor gastou).
+// Quanto sobra da conta, AO VIVO (o mesmo número do app do Claude, contando o que foi gasto fora do VolktraEditor):
+// Claude = "claude -p /usage" (o Claude Code responde sozinho, sem chamar o modelo: custo 0, 0 tokens) + o rate_limit_event de cada
+// tarefa; Antigravity = agy usage --json. Codex e Gemini CLI não informam (fica só o que o VolktraEditor gastou).
 const ARQ_USO = path.join(RAIZ, 'projetos', 'uso-ia.json');
 const dia = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const lerUso = () => { try { const u = JSON.parse(fs.readFileSync(ARQ_USO, 'utf8')); return { dias: u.dias || {}, limites: u.limites || {} }; } catch { return { dias: {}, limites: {} }; } };
@@ -394,29 +397,85 @@ function registrarUso(ia, t) {
 function guardarLimites(ia, janelas) {
   if (!Array.isArray(janelas) || !janelas.length) return;
   const u = lerUso(); u.limites[ia] = { janelas, em: Date.now() }; gravarUso(u);
+  cacheCota.set(ia, { em: Date.now(), v: { janelas, em: Date.now(), agora: true } });
 }
-// Antigravity: a cota da semana a qualquer hora (não gasta nada). Cache de 2 min.
-const cacheCota = new Map();
+// Quanto sobra da conta a qualquer hora, sem gastar nada. Cache de 2 min; uma busca por vez para cada IA.
+const cacheCota = new Map(), buscando = new Map();
 function contaAgora(ia) {
-  if (ia !== 'antigravity' || !iaInstalada(ia)) return null;
-  const c = cacheCota.get(ia); if (c && Date.now() - c.em < 120_000) return c.v;
-  let v = null;
+  if (!['claude', 'antigravity'].includes(ia) || !iaInstalada(ia)) return Promise.resolve(null);
+  const c = cacheCota.get(ia); if (c && Date.now() - c.em < 120_000) return Promise.resolve(c.v);
+  if (!buscando.has(ia)) buscando.set(ia, (ia === 'claude' ? usoClaudeAgora() : Promise.resolve(usoAntigravityAgora())).then((janelas) => {
+    let v = null;
+    if (janelas?.length) { guardarLimites(ia, janelas); v = cacheCota.get(ia).v; }
+    else cacheCota.set(ia, { em: Date.now(), v: null });
+    return v;
+  }).catch(() => null).finally(() => buscando.delete(ia)));
+  return buscando.get(ia);
+}
+function usoAntigravityAgora() {
   const r = rodarCurto('agy', ['usage', '--json']);
   try {
     const grupos = JSON.parse(r.stdout).command?.data?.groups || [];
-    const janelas = grupos.flatMap((g) => (g.buckets || []).map((b) => ({ id: `${g.name}|${b.id}`,
+    return grupos.flatMap((g) => (g.buckets || []).map((b) => ({ id: `${g.name}|${b.id}`,
       nome: `${b.window === 'weekly' ? 'Semana' : b.window === 'daily' ? 'Hoje' : b.name}${grupos.length > 1 ? ` (${g.name})` : ''}`,
       usado: Math.max(0, Math.min(1, 1 - (+b.remaining_fraction || 0))), renova: b.reset_time ? Date.parse(b.reset_time) : null })));
-    if (janelas.length) { v = { janelas, em: Date.now(), agora: true }; guardarLimites(ia, janelas); }
-  } catch {}
-  cacheCota.set(ia, { em: Date.now(), v });
-  return v;
+  } catch { return null; }
+}
+// Claude: "claude -p /usage". Só segue se o Claude Code tiver o comando /usage (lista slash_commands do init); se não tiver, para
+// antes de o texto ir para o modelo (Claude Code antigo trataria "/usage" como pergunta e gastaria cota).
+function usoClaudeAgora() {
+  return new Promise((ok) => {
+    let proc, resto = '', feito = false;
+    const fim = (v) => { if (feito) return; feito = true; clearTimeout(limite); if (proc && proc.exitCode === null) pararIA(proc); ok(v); };
+    try {
+      proc = spawn('claude', ['-p', '/usage', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--model', 'haiku', '--tools', '""'],
+        { cwd: os.tmpdir(), shell: true, windowsHide: true, detached: process.platform !== 'win32', env: { ...process.env } });
+    } catch { return ok(null); }
+    const limite = setTimeout(() => fim(null), 20_000);
+    proc.stdin.on('error', () => {}); proc.stdin.end();
+    proc.stdout.on('data', (b) => {
+      resto += b.toString('utf8');
+      const linhas = resto.split('\n'); resto = linhas.pop();
+      for (const l of linhas) {
+        let j; try { j = JSON.parse(l); } catch { continue; }
+        if (j.type === 'system' && j.subtype === 'init' && Array.isArray(j.slash_commands) && !j.slash_commands.includes('usage')) return fim(null);
+        if (j.type === 'result') return fim(lerUsoClaude(j.result));
+      }
+    });
+    proc.on('error', () => fim(null));
+    proc.on('close', () => fim(null));
+  });
+}
+const MESES = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+/** "Dec 20, 11:40am" · "Dec 20, 5pm" · "11:40am" (hoje) → ms, na hora deste computador (o /usage escreve no fuso do usuário) */
+function horaDoTexto(txt) {
+  const m = String(txt).match(/^(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?/i);
+  if (!m || (m[1] && !(m[1].toLowerCase() in MESES))) return null;
+  let h = +m[3]; const ap = m[5]?.[0].toLowerCase(); if (ap) h = (h % 12) + (ap === 'p' ? 12 : 0);
+  const agora = new Date();
+  const d = m[1] ? new Date(agora.getFullYear(), MESES[m[1].toLowerCase()], +m[2], h, +(m[4] || 0)) : new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), h, +(m[4] || 0));
+  if (m[1] && d.getTime() < agora.getTime() - 180 * 86_400_000) d.setFullYear(d.getFullYear() + 1); // em dezembro, renova em janeiro
+  if (!m[1] && d.getTime() < agora.getTime()) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+/** texto do "claude -p /usage" → janelas no formato do mostrador ("Current session: 20% used · ... · resets Dec 20, 11:40am (Fuso)") */
+export function lerUsoClaude(texto) {
+  const janelas = [];
+  for (const l of String(texto || '').split(/\r?\n/)) {
+    const m = l.match(/^\s*Current (session|week)(?:\s*\(([^)]+)\))?:\s*(\d+(?:[.,]\d+)?)%\s*used(?:.*?resets\s+(.+?))?\s*(?:\([^)]*\))?\s*$/i);
+    if (!m) continue;
+    const sessao = /session/i.test(m[1]), escopo = (m[2] || '').trim(), todos = !escopo || /all models/i.test(escopo), pct = +m[3].replace(',', '.');
+    janelas.push({ id: sessao ? 'five_hour' : todos ? 'seven_day' : `seven_day_${escopo.toLowerCase().replace(/\W+/g, '_')}`,
+      nome: sessao ? 'Janela de 5 horas' : todos ? 'Semana' : `Semana (${escopo.replace(/\s*only$/i, '')})`,
+      usado: Math.max(0, Math.min(1, pct / 100)), renova: m[4] ? horaDoTexto(m[4]) : null, bloqueado: pct >= 100 });
+  }
+  return janelas;
 }
 /** para o mostrador: quanto sobra da conta (se a IA informa) + tokens que o VolktraEditor gastou hoje e nos últimos 7 dias */
-export function usoIA(ia = escolha().ia) {
+export async function usoIA(ia = escolha().ia) {
   const u = lerUso(), hoje = dia(), semana = new Set(Array.from({ length: 7 }, (_, i) => dia(Date.now() - i * 86_400_000)));
   const somar = (filtro) => Object.entries(u.dias).filter(([d]) => filtro(d)).reduce((a, [, x]) => ({ tokens: a.tokens + (x[ia]?.tokens || 0), tarefas: a.tarefas + (x[ia]?.tarefas || 0) }), { tokens: 0, tarefas: 0 });
-  let conta = contaAgora(ia) || (u.limites[ia] ? { ...u.limites[ia], agora: false } : null);
+  let conta = (await contaAgora(ia)) || (u.limites[ia] ? { ...u.limites[ia], agora: false } : null);
   // janela que já renovou desde a medição: o número velho não vale mais
   if (conta) conta = { ...conta, janelas: conta.janelas.map((j) => (j.renova && j.renova < Date.now() ? { ...j, usado: null, renovou: true } : j)) };
   return { ia, nome: adaptador(ia).nome, conta, informa: ia === 'claude' || ia === 'antigravity', hoje: somar((d) => d === hoje), semana: somar((d) => semana.has(d)) };
@@ -428,10 +487,10 @@ export function usoIA(ia = escolha().ia) {
  * aoEvento recebe os eventos normalizados (ver o topo). Mensagens que chegam em pedaços ('delta') também saem inteiras
  * como 'mensagem' (com deDeltas: true) antes de cada ferramenta e no fim.
  */
-export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esforco = '', aoEvento = () => {} }) {
+export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esforco = '', sessao = '', aoEvento = () => {} }) {
   const A = adaptador(ia);
-  const texto = (A.preambulo && modo === 'agente' ? PREAMBULO_OUTRAS(A.nome) : '') + prompt;
-  const proc = spawn(A.comando, A.args(modo, { modelo, esforco }), { cwd, shell: true, windowsHide: true, detached: !WINDOWS, env: { ...process.env } }); // Mac/Linux: grupo próprio, para o parar encerrar tudo
+  const texto = (A.preambulo && modo === 'agente' && !sessao ? PREAMBULO_OUTRAS(A.nome) : '') + prompt;
+  const proc = spawn(A.comando, A.args(modo, { modelo, esforco, sessao: A.retoma ? sessao : '' }), { cwd, shell: true, windowsHide: true, detached: !WINDOWS, env: { ...process.env } }); // Mac/Linux: grupo próprio, para o parar encerrar tudo
   const s = {};
   let resto = '', stderr = '', buffer = '', ultimo = '', final = null, tokens = tk();
   const erros = [];
@@ -444,7 +503,12 @@ export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esfor
     if (ev.tipo === 'soltar') { soltar(); return; }
     if (ev.tipo === 'fim') { soltar(); final = ev; return; }
     if (ev.tipo === 'tokens') { tokens = somarTk(tokens, ev); aoEvento({ tipo: 'tokens', ...tokens }); return; }
-    if (ev.tipo === 'limite') { guardarLimites(ia, ev.janelas); aoEvento(ev); return; }
+    if (ev.tipo === 'limite') {
+      guardarLimites(ia, ev.janelas);
+      const trava = ev.janelas.filter((j) => j.bloqueado); s.limite = trava.length ? { renova: Math.max(...trava.map((j) => j.renova || 0)) || null } : null;
+      aoEvento(ev); return;
+    }
+    if (ev.tipo === 'init' && ev.sessao) s.sessao = ev.sessao;
     aoEvento(ev);
   };
   proc.stdout.on('data', (b) => {
@@ -468,7 +532,8 @@ export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esfor
       const totalTk = final?.tokens?.total ? final.tokens : tokens;
       registrarUso(ia, totalTk);
       ok({ codigo, ok: okFinal, texto: limpo(A.respostaJuntaTudo ? (ultimo || final?.texto) : (final?.texto || ultimo)), custo: final?.custo ?? null, turnos: final?.turnos ?? s.turnos ?? null,
-        tokens: totalTk.total ? totalTk : null, negados: final?.negados || [], erros, stderr: (stderr + extra).trim() });
+        tokens: totalTk.total ? totalTk : null, negados: final?.negados || [], erros, stderr: (stderr + extra).trim(),
+        sessao: s.sessao || null, limite: s.limite || null });
     };
     proc.on('close', (codigo) => acabar(codigo));
     proc.on('error', (err) => acabar(-1, '\n' + err.message));
