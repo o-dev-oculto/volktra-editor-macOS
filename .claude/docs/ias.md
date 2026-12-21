@@ -24,6 +24,8 @@ Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da
 - O comando de instalar de cada IA (`instalar` do adaptador) sai do `NPM_G()`/`INSTALADOR()` do `ias.mjs`, conforme o sistema.
 - Cancelar: a IA roda num grupo de processos próprio (`detached`) e o `pararIA` encerra o grupo inteiro (`matarArvore`).
 
+- Se a instalação da IA falhar, o instalador avisa que NÃO instalou (nunca mandar entrar na conta sem o comando existir).
+
 ## Mostrador de uso (tokens e cota)
 - Menu lateral, abaixo do esforço ("Uso da conta", `GET /api/ia/uso` → `usoIA()`): quanto já foi usado da conta e os tokens que o
   VolktraEditor gastou hoje e em 7 dias com a IA escolhida. Atualiza ao abrir, ao trocar de IA, a cada 1 min e quando uma edição termina.

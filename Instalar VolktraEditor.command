@@ -101,8 +101,10 @@ if [ -n "$IA" ]; then
     # entrar na conta: já conectado = só avisa; senão abre o login da própria IA (navegador) e confere de novo
     node motor/entrar-ia.mjs --ia "$IA"
   else
-    echo " O $IA_NOME não está disponível neste terminal. Depois de tudo, abra um terminal novo e digite  $IA_ENTRAR"
-    echo " para entrar com a sua conta (ou rode este instalador de novo)."
+    echo ""
+    echo " [ATENÇÃO] O $IA_NOME NÃO está instalado. Se apareceu um erro acima, confira a internet e se algum antivírus bloqueou."
+    echo " Depois, rode este instalador de novo e escolha o $IA_NOME. O resto da instalação continua normalmente."
+    echo ""
   fi
 fi
 
