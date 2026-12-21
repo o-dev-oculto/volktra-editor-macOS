@@ -8,7 +8,7 @@
 Você manda o vídeo (ou só o roteiro), o VolktraEditor devolve pronto para postar:
 legenda palavra a palavra, textos que pulam, zoom, efeitos sonoros, música, cortes e thumbnail.
 
-![Versão](https://img.shields.io/badge/versão-2.0.2--mac%20(beta)-22F23C?style=for-the-badge&labelColor=000000)
+![Versão](https://img.shields.io/badge/versão-2.1.0--mac%20(beta)-22F23C?style=for-the-badge&labelColor=000000)
 ![macOS](https://img.shields.io/badge/macOS-11%2B%20·%20Apple%20Silicon%20e%20Intel-22F23C?style=for-the-badge&labelColor=000000&logo=apple&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-22.13%2B-22F23C?style=for-the-badge&labelColor=000000&logo=nodedotjs&logoColor=white)
 ![Formato](https://img.shields.io/badge/formato-9%3A16%20·%201080×1920-22F23C?style=for-the-badge&labelColor=000000)
