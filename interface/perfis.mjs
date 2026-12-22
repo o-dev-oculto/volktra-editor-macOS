@@ -31,6 +31,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { RAIZ } from '../motor/dependencias.mjs';
+import { receberArquivo } from './envio.mjs';
 
 export const PASTA_PERFIS = path.join(RAIZ, 'projetos', 'perfis');
 const PASTA_ANTIGA = path.join(RAIZ, 'projetos', 'perfis-roteiro');
@@ -442,9 +443,7 @@ export function criarPerfis({ RAIZ: raiz = RAIZ, PROJETOS, criarEditor, baixarLi
 
   async function gravarCorpo(req, destino) {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
-    const temp = destino + '.parcial';
-    await new Promise((ok, falha) => { const out = fs.createWriteStream(temp); req.pipe(out); out.on('finish', ok); out.on('error', falha); req.on('error', falha); });
-    fs.renameSync(temp, destino);
+    await receberArquivo(req, destino);
   }
 
   /** pasta do vídeo piloto (vídeo animado): o pedido já nasce com o perfil; a IA escreve o roteiro e o resto */

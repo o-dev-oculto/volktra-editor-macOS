@@ -4,18 +4,21 @@
 
 ## EDITOR DE LINHA DO TEMPO (na tela, sem o Claude)
 Botão **🎬 Editor** em Meus vídeos (vídeos `somente-video` e `video-narracao` já editados). Código: `interface\editor-tela.mjs` (rotas
-`/api/projetos/<id>/editor[/fonte|/aplicar]`) + `interface\publico\editor.js`/`editor.css`.
+`/api/projetos/<id>/editor[/fonte|/aplicar|/cancelar]`) + `interface\publico\editor.js`/`editor.css`.
 - **Prévia na hora**: o navegador toca o vídeo-FONTE (original, ou `trabalho\enxuto.mp4` se tem pausas/trechos cortados) e desenha por cima
   legenda (blocos, tema, palavra falada), textos que pulam (tamanho, giro, pulo), zoom e logo da marca, imitando o editar.mjs.
   Trecho marcado para cortar é pulado na prévia. Nada muda no vídeo pronto até **Aplicar e gerar vídeo**.
-- Linha do tempo: faixas Fala (palavras), Textos (arrastar = mover; puxar a ponta = duração) e Cortes. Painel do item: texto, cor, zoom,
+- Linha do tempo: faixas Fala (palavras), Textos (arrastar = mover; puxar a ponta = duração), Sons (efeitos avulsos: arrastar = mudar a hora;
+  painel = som, volume 0–200%, ouvir, apagar) e Cortes. Painel do item: texto, cor, zoom,
   som, final; palavra (trocar / tirar da legenda); geral (zoom do começo, altura e tamanho da legenda). Atalhos: espaço, I/O/X (cortar
-  trecho), T (texto novo), Delete, Ctrl+Z, setas (1 quadro; Shift = 1 s). Enter/Esc saem do campo.
+  trecho), T (texto novo), S (som novo), Delete, Ctrl+Z, setas (1 quadro; Shift = 1 s). Enter/Esc saem do campo.
 - Aplicar (`POST .../editor/aplicar`): grava no edicao.json — `carimbos`, `sons`, `correcoes` (pelo índice do palavras.json),
   `zoomInicio`, `legenda.y`/`tamanho` e **`remover`** (cortes: a tela manda no tempo da fonte e o servidor converte para o tempo do
   original pelos trechos do `trabalho\enxugar.json`; textos e sons depois do corte andam para trás) — e roda `enxugar.mjs` (se tem pausas
   ou `remover`) + `editar.mjs`, sem IA. O `enxugar.mjs` aceita `remover` mesmo sem `enxugar` (aí só tira esses trechos) e guarda o
   índice `i` de cada palavra no `palavras_enxuto.json`.
+- **Falhou ou cancelou**: o edicao.json volta ao que era (`interface\reserva.mjs`) e as mudanças continuam na tela para tentar de novo; enquanto
+  gera, a edição fica travada. Campo que muda enquanto o usuário mexe usa `aoMexer` (guarda o estado de ANTES, senão o Desfazer não volta).
 - A tela solta o vídeo da prévia antes de aplicar e o servidor fecha o arquivo quando o player desiste (`enviarStream`): no Windows um
   arquivo aberto não pode ser trocado.
 
@@ -35,3 +38,4 @@ Botão **🎬 Editor de cenas** em Meus vídeos (vídeos animados já gerados). 
 - Cada mudança pede `--estimar` (500 ms depois): o motor devolve os tempos de verdade de cada cena e quantos pedaços mudam; o rodapé
   mostra "Vai desenhar N de M pedaços · ~X". **Aplicar e gerar** guarda o edicao.json anterior em `trabalho\edicao-antes-do-editor.json`,
   grava o novo e roda o `animado.mjs` (render incremental). Recusa se o Claude está editando o vídeo.
+  Falhou ou cancelou: tudo volta ao que era e as mudanças continuam na tela.

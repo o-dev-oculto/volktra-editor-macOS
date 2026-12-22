@@ -19,6 +19,7 @@ const MAX_ETAPAS = 300;
 import { resolver, adaptador, iaInstalada, infoIA, rodarIA, pararIA, traduzirErroIA, nomeModelo, nomeEsforco, escolha as escolhaIA } from './ias.mjs';
 import { PASTA_PREMIUM } from '../motor/premium.mjs';
 import { lerPerfil, blocoVideoDoPerfil } from './perfis.mjs';
+import { avisarWindows, tituloDo } from './avisos-windows.mjs';
 
 // opcoes (para usar o mesmo motor em outras tarefas, ex.: "Importar biblioteca" = criar um estilo novo):
 //   prefixo  pasta de cada trabalho em projetos\ (video-<id>, estilo-<id>)
@@ -77,7 +78,13 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     try {
       const e = JSON.parse(fs.readFileSync(arqEstado(id), 'utf8'));
       // servidor foi fechado no meio da edição
-      if (e.status === 'editando' || e.status === 'na-fila') Object.assign(e, { status: 'erro', erro: 'A tarefa foi interrompida (o programa foi fechado no meio). Clique em "Continuar de onde parou".', podeRetomar: e.status === 'editando' });
+      if (e.status === 'editando' || e.status === 'na-fila') {
+        // na fila e nunca começada = "Tentar de novo"; começada (ou uma retomada que esperava a vez) = "Continuar de onde parou"
+        const comecou = e.status === 'editando' || !!e.retomada;
+        Object.assign(e, { status: 'erro', podeRetomar: comecou, erro: comecou
+          ? 'A tarefa foi interrompida (o programa foi fechado no meio). Clique em "Continuar de onde parou".'
+          : 'O programa foi fechado antes de chegar a vez desta tarefa, então ela não começou. Clique em "Tentar de novo".' });
+      }
       trabalhos.set(id, e);
       return e;
     } catch { return null; }
@@ -453,6 +460,8 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       }
       etapa(e, 'sistema', e.status !== 'pronto' ? 'A edição parou.' : gerou ? (opcoes.textoPronto || 'Vídeo pronto!') : 'Conferido: o vídeo já estava ok (não precisou refazer).');
       try { opcoes.aoTerminar?.(id, e, { etapa: (t) => etapa(e, 'sistema', t) }); } catch (err) { etapa(e, 'sistema', 'Aviso: ' + err.message); }
+      if (!e.cancelado) avisarWindows(e.status === 'pronto' ? `${(opcoes.textoPronto || 'Vídeo pronto!').replace(/!$/, '')}: ${tituloDo(pasta(id))}` : `Parou: ${tituloDo(pasta(id))}`,
+        e.status === 'pronto' ? 'Abra o VolktraEditor para conferir.' : e.erro || 'Abra o VolktraEditor para ver o que houve.');
       gravar(id);
       anotarHistorico(id, e);
       atualizarPedido(id, e.status);

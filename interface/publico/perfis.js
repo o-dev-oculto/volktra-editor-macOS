@@ -304,7 +304,7 @@ const PF = (() => {
     catch (e) { $('#pf-msg').textContent = e.message; }
   }
   async function apagar() {
-    if (!atual?.id || !confirm(`Apagar o perfil "${atual.nome}" (regras, arquivos fixos, modelo e roteiros-modelo)? Os vídeos já feitos não mudam. Ele vai para a Lixeira.`)) return;
+    if (!atual?.id || !await confirmar(`Apagar o perfil "${atual.nome}" (regras, arquivos fixos, modelo e roteiros-modelo)? Os vídeos já feitos não mudam. Ele vai para a Lixeira.`)) return;
     try { await post(`/api/perfis/${atual.id}/apagar`, {}, 'DELETE'); atual = null; $('#pf-corpo').classList.add('escondido'); await lista(); desenharLista(); }
     catch (e) { $('#pf-msg').textContent = e.message; }
   }
@@ -329,7 +329,7 @@ const PF = (() => {
     } catch (e) { $('#pf-msg').textContent = e.message; }
   }
   async function tirarFixo(nome) {
-    if (!confirm(`Tirar "${nome}" do perfil?`)) return;
+    if (!await confirmar(`Tirar "${nome}" do perfil?`)) return;
     try { const p = await post(`/api/perfis/${atual.id}/arquivo/apagar`, { nome }); atual.video.arquivos = p.video.arquivos; atual.video.webcam = p.video.webcam; desenharArquivos(); await lista(); }
     catch (e) { $('#pf-msg').textContent = e.message; }
   }

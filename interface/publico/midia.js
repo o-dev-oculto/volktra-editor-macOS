@@ -47,14 +47,14 @@ const BM = (() => {
     $b('grade').onclick = async (e) => {
       const bt = e.target.closest('[data-baixar]'); if (!bt) return;
       const x = itens[+bt.dataset.baixar], projeto = projetoFixo || $b('projeto')?.value;
-      if (!projeto) return alert('Escolha o vídeo para onde baixar.');
+      if (!projeto) return avisar('Escolha o vídeo para onde baixar.');
       bt.disabled = true; bt.innerHTML = '<span class="girando"></span> Baixando…';
       try {
         const r = await fetch('/api/midia/baixar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projeto, banco: x.banco, id: x.id }) });
         const d = await lerJson(r); if (!r.ok) throw new Error(d.erro);
         bt.innerHTML = '✔ Baixado'; bt.title = d.arquivo; if (!projetoFixo) localStorage.setItem('bm-projeto', projeto);
         if (janela?.aoEscolher) { const f = janela.aoEscolher; fecharJanela(); f(d.arquivo); }
-      } catch (err) { bt.disabled = false; bt.textContent = janela ? 'Usar nesta cena' : '⬇ Baixar'; alert('Não deu: ' + err.message); }
+      } catch (err) { bt.disabled = false; bt.textContent = janela ? 'Usar nesta cena' : '⬇ Baixar'; avisar('Não deu: ' + err.message); }
     };
     if (busca) ir();
   }
@@ -72,15 +72,15 @@ const BM = (() => {
       const sv = e.target.closest('[data-salvar]');
       if (sv) {
         const id = sv.dataset.salvar, chave = raiz.querySelector(`[data-chave="${id}"]`).value.trim();
-        if (!chave) return alert('Cole a chave primeiro.');
+        if (!chave) return avisar('Cole a chave primeiro.');
         sv.disabled = true; sv.innerHTML = '<span class="girando"></span> Testando…';
         const r = await fetch('/api/midia/chave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ banco: id, chave }) });
         const d = await lerJson(r); sv.disabled = false;
-        if (!r.ok) { sv.textContent = 'Testar e salvar'; return alert(d.erro); }
+        if (!r.ok) { sv.textContent = 'Testar e salvar'; return avisar(d.erro); }
         await abrir();
       }
       const ap = e.target.closest('[data-apagar]');
-      if (ap && confirm('Apagar a chave deste banco?')) { await fetch('/api/midia/chave/' + ap.dataset.apagar, { method: 'DELETE' }); await abrir(); }
+      if (ap && await confirmar('Apagar a chave deste banco?')) { await fetch('/api/midia/chave/' + ap.dataset.apagar, { method: 'DELETE' }); await abrir(); }
     };
   }
   async function abrir() {

@@ -21,16 +21,13 @@ const EXT_REFAZ = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.ts', '.wav
 const RECENTE_MS = 20 * 60_000;
 const PARCIAL_VELHO_MS = 6 * 3600_000;
 
-// tamanho e última mudança de um arquivo ou pasta (recursivo)
-async function medir(alvo) {
-  let bytes = 0, mudou = 0;
-  let st; try { st = await fsp.lstat(alvo); } catch { return { bytes, mudou }; }
-  if (!st.isDirectory()) return { bytes: st.size, mudou: st.mtimeMs };
-  mudou = st.mtimeMs;
-  let itens = []; try { itens = await fsp.readdir(alvo, { withFileTypes: true }); } catch {}
-  for (const d of itens) {
-    const r = await medir(path.join(alvo, d.name));
-    bytes += r.bytes; mudou = Math.max(mudou, r.mudou);
+// tamanho e última mudança de um arquivo ou pasta (recursivo; vários ao mesmo tempo: pasta de quadros tem milhares de arquivos)
+async function medir(alvo, ehPasta) {
+  if (!ehPasta) { const st = await fsp.lstat(alvo).catch(() => null); return { bytes: st?.size || 0, mudou: st?.mtimeMs || 0 }; }
+  let bytes = 0, mudou = (await fsp.lstat(alvo).catch(() => null))?.mtimeMs || 0;
+  const itens = await fsp.readdir(alvo, { withFileTypes: true }).catch(() => []);
+  for (let k = 0; k < itens.length; k += 64) {
+    for (const r of await Promise.all(itens.slice(k, k + 64).map((d) => medir(path.join(alvo, d.name), d.isDirectory())))) { bytes += r.bytes; mudou = Math.max(mudou, r.mudou); }
   }
   return { bytes, mudou };
 }
@@ -54,60 +51,100 @@ function seRefaz(nome, ehPasta, citados, temParcialTranscricao) {
   return EXT_REFAZ.has(ext);
 }
 
-/**
- * Lista o que dá para apagar.
- * @param {{ raizes: string[], ocupado: (pasta: string) => string|null, agora?: number }} o
- *   raizes = pastas que contêm projetos (projetos\, exemplos\); ocupado(pasta) = motivo para não mexer agora, ou null
- */
-export async function planejarLimpeza({ raizes, ocupado, agora = Date.now() }) {
-  const projetos = [], pulados = [];
-  for (const raiz of raizes) {
-    let dirs = []; try { dirs = await fsp.readdir(raiz, { withFileTypes: true }); } catch { continue; }
-    for (const d of dirs) {
-      if (!d.isDirectory()) continue;
-      const pasta = path.join(raiz, d.name), trab = path.join(pasta, 'trabalho');
-      const itens = [];
-      // envios que pararam no meio, soltos na pasta do projeto (e em materiais\)
-      for (const sub of ['', 'materiais']) {
-        let arqs = []; try { arqs = await fsp.readdir(path.join(pasta, sub), { withFileTypes: true }); } catch {}
-        for (const a of arqs) {
-          if (!a.isFile() || !a.name.endsWith('.parcial')) continue;
-          const st = await fsp.stat(path.join(pasta, sub, a.name)).catch(() => null);
-          if (st && agora - st.mtimeMs > PARCIAL_VELHO_MS) itens.push({ caminho: path.join(pasta, sub, a.name), bytes: st.size });
-        }
-      }
-      let dentro = []; try { dentro = await fsp.readdir(trab, { withFileTypes: true }); } catch {}
-      if (dentro.length) {
-        const citados = citadosNoProjeto(pasta);
-        const parcial = fs.existsSync(path.join(trab, 'transcricao-parcial.json'));
-        const total = await medir(trab);
-        const motivo = ocupado(pasta) || (agora - total.mudou < RECENTE_MS ? 'mudou há menos de 20 minutos (pode estar gravando)' : null);
-        if (motivo) { pulados.push({ nome: d.name, motivo }); continue; }
-        for (const e of dentro) {
-          if (!seRefaz(e.name, e.isDirectory(), citados, parcial)) continue;
-          const caminho = path.join(trab, e.name);
-          const { bytes } = await medir(caminho);
-          itens.push({ caminho, bytes });
-        }
-      }
-      const bytes = itens.reduce((s, i) => s + i.bytes, 0);
-      if (itens.length) projetos.push({ nome: d.name, origem: path.basename(raiz), bytes, itens });
+/** o que dá para apagar de UM projeto: { itens: [{ caminho, bytes }], bytes } ou { motivo } (em uso) */
+async function planejarPasta(pasta, ocupado, agora) {
+  const trab = path.join(pasta, 'trabalho'), itens = [];
+  // envios que pararam no meio, soltos na pasta do projeto (e em materiais\)
+  for (const sub of ['', 'materiais']) {
+    for (const a of await fsp.readdir(path.join(pasta, sub), { withFileTypes: true }).catch(() => [])) {
+      if (!a.isFile() || !a.name.endsWith('.parcial')) continue;
+      const st = await fsp.stat(path.join(pasta, sub, a.name)).catch(() => null);
+      if (st && agora - st.mtimeMs > PARCIAL_VELHO_MS) itens.push({ caminho: path.join(pasta, sub, a.name), bytes: st.size });
     }
   }
-  projetos.sort((a, b) => b.bytes - a.bytes);
-  return { bytes: projetos.reduce((s, p) => s + p.bytes, 0), projetos, pulados };
+  const dentro = await fsp.readdir(trab, { withFileTypes: true }).catch(() => []);
+  if (dentro.length) {
+    const motivo = ocupado(pasta); if (motivo) return { motivo };
+    const citados = citadosNoProjeto(pasta), parcial = fs.existsSync(path.join(trab, 'transcricao-parcial.json'));
+    let mudou = (await fsp.stat(trab).catch(() => null))?.mtimeMs || 0;
+    for (const e of dentro) {
+      const caminho = path.join(trab, e.name), r = await medir(caminho, e.isDirectory());
+      mudou = Math.max(mudou, r.mudou);
+      if (seRefaz(e.name, e.isDirectory(), citados, parcial)) itens.push({ caminho, bytes: r.bytes });
+    }
+    if (agora - mudou < RECENTE_MS) return { motivo: 'mudou há menos de 20 minutos (pode estar gravando)' };
+  }
+  return { itens, bytes: itens.reduce((s, i) => s + i.bytes, 0) };
 }
 
-/** Apaga de vez (não vai para a Lixeira: são arquivos que o motor refaz). Devolve o que liberou e o que não deu. */
-export async function limpar(o) {
-  const plano = await planejarLimpeza(o);
-  let liberados = 0, apagados = 0;
-  const falhas = [];
-  for (const p of plano.projetos) {
-    for (const i of p.itens) {
-      try { await fsp.rm(i.caminho, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }); liberados += i.bytes; apagados++; }
-      catch { falhas.push(`${p.nome}\\trabalho\\${path.basename(i.caminho)}`); }
-    }
+/**
+ * Lista o que dá para apagar.
+ * @param {{ raizes: string[], ocupado: (pasta: string) => string|null, agora?: number, aoAndar?: (a: object) => void }} o
+ *   raizes = pastas que contêm projetos (projetos\, exemplos\); ocupado(pasta) = motivo para não mexer agora, ou null;
+ *   aoAndar({ feitos, total, nome, bytes }) = andamento para a tela
+ */
+export async function planejarLimpeza({ raizes, ocupado, agora = Date.now(), aoAndar = () => {} }) {
+  const projetos = [], pulados = [], pastas = [];
+  for (const raiz of raizes) for (const d of await fsp.readdir(raiz, { withFileTypes: true }).catch(() => [])) if (d.isDirectory()) pastas.push({ raiz, nome: d.name });
+  let feitos = 0, bytes = 0;
+  for (const { raiz, nome } of pastas) {
+    aoAndar({ feitos, total: pastas.length, nome, bytes });
+    const r = await planejarPasta(path.join(raiz, nome), ocupado, agora);
+    if (r.motivo) pulados.push({ nome, motivo: r.motivo });
+    else if (r.itens.length) { projetos.push({ nome, origem: path.basename(raiz), pasta: path.join(raiz, nome), bytes: r.bytes, itens: r.itens }); bytes += r.bytes; }
+    feitos++;
   }
-  return { liberados, apagados, falhas, pulados: plano.pulados };
+  aoAndar({ feitos, total: pastas.length, nome: '', bytes });
+  projetos.sort((a, b) => b.bytes - a.bytes);
+  return { bytes, projetos, pulados };
+}
+
+/** Apaga de vez (não vai para a Lixeira: são arquivos que o motor refaz). Devolve o que liberou e o que não deu.
+ *  "plano" (de planejarLimpeza) = só as pastas que o usuário viu na tela; cada uma é conferida de novo antes de apagar. */
+export async function limpar(o) {
+  const plano = o.plano || await planejarLimpeza(o);
+  const aoAndar = o.aoAndar || (() => {}), falhas = [], pulados = [...plano.pulados];
+  let liberados = 0, apagados = 0, feitos = 0;
+  for (const p of plano.projetos) {
+    aoAndar({ feitos, total: plano.projetos.length, nome: p.nome, bytes: liberados });
+    const r = o.plano ? await planejarPasta(p.pasta, o.ocupado, o.agora || Date.now()) : p;
+    if (r.motivo) pulados.push({ nome: p.nome, motivo: r.motivo });
+    for (const i of r.itens || []) {
+      try { await fsp.rm(i.caminho, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }); liberados += i.bytes; apagados++; }
+      catch { falhas.push(`${p.nome}\\${path.relative(p.pasta, i.caminho)}`); }
+      aoAndar({ feitos, total: plano.projetos.length, nome: p.nome, bytes: liberados });
+    }
+    feitos++;
+  }
+  return { liberados, apagados, falhas, pulados };
+}
+
+/** a limpeza da tela, com andamento: medir → (o usuário confirma) → limpar. Um trabalho por vez, rodando no servidor. */
+export function criarLimpeza(opcoes) {
+  let j = null, plano = null;
+  const publico = () => (j ? { fase: j.fase, rodando: j.rodando, erro: j.erro, andamento: j.andamento, resultado: j.resultado } : { fase: null, rodando: false });
+  function rodar(fase, faz) {
+    j = { fase, rodando: true, erro: null, andamento: { feitos: 0, total: 0, nome: '', bytes: 0 }, resultado: null };
+    const meu = j;
+    faz((a) => { meu.andamento = a; }).then((r) => { meu.resultado = r; }).catch((e) => { meu.erro = e.message; }).finally(() => { meu.rodando = false; });
+    return publico();
+  }
+  return {
+    andamento: publico,
+    ocupado: () => !!j?.rodando && j.fase === 'limpar',
+    medir() {
+      if (j?.rodando) return publico(); // já medindo (ou limpando): a tela acompanha o que está rodando
+      plano = null;
+      return rodar('medir', async (aoAndar) => {
+        const p = plano = await planejarLimpeza({ ...opcoes(), aoAndar });
+        return { bytes: p.bytes, projetos: p.projetos.map(({ nome, origem, bytes }) => ({ nome, origem, bytes })), pulados: p.pulados };
+      });
+    },
+    limpar() {
+      if (j?.rodando) throw new Error('A limpeza já está rodando. Espere terminar.');
+      if (!plano) throw new Error('Meça o espaço de novo antes de limpar.');
+      const p = plano; plano = null;
+      return rodar('limpar', (aoAndar) => limpar({ ...opcoes(), plano: p, aoAndar }));
+    },
+  };
 }

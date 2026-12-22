@@ -50,14 +50,14 @@ const CU = (() => {
     if (acao === 'testar') {
       b.disabled = true; b.textContent = 'Testando…';
       try { const r = await fetch(`/api/cenas-usuario/${encodeURIComponent(id)}/testar`, { method: 'POST' }); const d = await lerJson(r); if (!r.ok) throw new Error(d.erro); }
-      catch (err) { alert(err.message); }
+      catch (err) { avisar(err.message); }
       return carregar();
     }
     if (acao === 'apagar') {
       const nome = b.closest('.cu-cartao').querySelector('.cu-nome').textContent.trim();
-      if (!confirm(`Apagar a cena "${nome}"?\n\nOs vídeos que já estão prontos continuam como estão, mas um vídeo que usa essa cena não vai mais poder ser gerado de novo. Não dá para desfazer.`)) return;
+      if (!await confirmar(`Apagar a cena "${nome}"?\n\nOs vídeos que já estão prontos continuam como estão, mas um vídeo que usa essa cena não vai mais poder ser gerado de novo. Não dá para desfazer.`)) return;
       try { const r = await fetch(`/api/cenas-usuario/${encodeURIComponent(id)}/apagar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmado: true }) }); const d = await lerJson(r); if (!r.ok) throw new Error(d.erro); }
-      catch (err) { alert(err.message); }
+      catch (err) { avisar(err.message); }
       return carregar();
     }
   });

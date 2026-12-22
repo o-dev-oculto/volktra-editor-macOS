@@ -11,6 +11,7 @@ Tudo em **`motor/plataforma.mjs`**. O resto do programa só chama as funções d
 | Atalhos de dois cliques | `.command` (bash, LF, executável) | `atalho('Abrir')`, `EXT_ATALHO` |
 | Dados fora da pasta do programa | `~/Library/Application Support/VolktraEditor` | `PASTA_APP` |
 | npm / npx | `npm` / `npx` | `NPM`, `NPX` |
+| Notificação "vídeo pronto" | `osascript` (display notification) | `notificar()` |
 | Placa de vídeo | VideoToolbox (16 Mb/s) → x264 | `codecsVideo(listaDoWindows)` |
 | Navegador que desenha os quadros | Chrome → Edge → Chromium do Playwright; ANGLE em Metal | `CANAIS_NAVEGADOR`, `ARGS_GPU_NAVEGADOR` |
 | Janela do programa (modo --app) | Chrome/Edge/Chromium/Brave em /Applications | `acharNavegador()` |

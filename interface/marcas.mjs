@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { listarMarcas, lerMarca, salvarMarca, salvarArquivo, apagarMarca } from '../motor/marca.mjs';
+import { receberArquivo } from './envio.mjs';
 
 const EXT = { logo: ['.png', '.jpg', '.jpeg', '.webp'], intro: ['.mp4', '.mov', '.m4v', '.webm'], outro: ['.mp4', '.mov', '.m4v', '.webm'] };
 const TIPO = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.webm': 'video/webm' };
@@ -59,7 +60,7 @@ export async function rotasMarcas(req, res, rota, url, { json, lerCorpo }) {
       const ext = path.extname(String(url.searchParams.get('nome') || '')).toLowerCase();
       if (!EXT[papel]?.includes(ext)) return json(res, 400, { erro: papel === 'logo' ? 'A logo precisa ser PNG (de preferência com fundo transparente), JPG ou WEBP.' : 'A vinheta precisa ser um vídeo MP4, MOV ou WEBM.' }), true;
       const tmp = path.join(os.tmpdir(), `volktra-marca-${Date.now()}${ext}`);
-      await new Promise((ok, falha) => { const out = fs.createWriteStream(tmp); req.pipe(out); out.on('finish', ok); out.on('error', falha); req.on('error', falha); });
+      await receberArquivo(req, tmp);
       return json(res, 200, publica(salvarArquivo(id, papel, tmp, ext))), true;
     }
   } catch (e) { json(res, 400, { erro: e.message }); return true; }

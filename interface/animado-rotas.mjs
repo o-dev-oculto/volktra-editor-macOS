@@ -14,6 +14,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { atrasoMarca } from '../motor/cortes-animado.mjs';
+import { duracaoDe } from './duracoes.mjs';
 
 const EXPRESSOES = ['feliz', 'assustado', 'bravo', 'decidido', 'preocupado', 'cansado'];
 const lerJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
@@ -29,10 +30,6 @@ export function criarRotasAnimado({ RAIZ, PROJETOS, pastaDoProjeto, slug, ffmpeg
     const pronto = path.join(pasta, cfg.saida || 'video_editado.mp4');
     return fs.existsSync(pronto) ? { pasta, cfg, pronto, horizontal: cfg.orientacao === 'horizontal' } : null;
   }
-  const duracaoDe = (arq) => new Promise((ok) => {
-    const p = spawn(ffmpeg(), ['-hide_banner', '-i', arq], { windowsHide: true }); let err = '';
-    p.stderr.on('data', (d) => { err += d; }); p.on('close', () => { const m = err.match(/Duration: (\d+):(\d+):([\d.]+)/); ok(m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0); });
-  });
   /** roda o animado.mjs e devolve o arquivo de imagem que ele gravou */
   function desenhar(pasta, args, arqSaida) {
     return new Promise((ok, falha) => {
@@ -57,14 +54,14 @@ export function criarRotasAnimado({ RAIZ, PROJETOS, pastaDoProjeto, slug, ffmpeg
     // ---- lista dos animados deitados (prontos) ----
     if (rota === '/api/animados/horizontais' && req.method === 'GET') {
       const lista = [];
-      for (const nome of fs.existsSync(PROJETOS) ? fs.readdirSync(PROJETOS) : []) {
-        if (!nome.startsWith('video-') || fs.existsSync(path.join(PROJETOS, nome, 'oculto.txt'))) continue;
+      await Promise.all((fs.existsSync(PROJETOS) ? fs.readdirSync(PROJETOS) : []).map(async (nome) => {
+        if (!nome.startsWith('video-') || fs.existsSync(path.join(PROJETOS, nome, 'oculto.txt'))) return;
         const id = nome.slice(6), a = animado(id);
-        if (!a?.horizontal) continue;
+        if (!a?.horizontal) return;
         const ped = lerJson(path.join(a.pasta, 'pedido.json')) || {};
         const capa = fs.existsSync(path.join(a.pasta, 'thumb.jpg')) ? `/projetos/${id}/arq/thumb.jpg` : null;
         lista.push({ id, titulo: ped.titulo || id, duracao: Math.round(await duracaoDe(a.pronto)), capa, video: `/projetos/${id}/arq/${a.cfg.saida || 'video_editado.mp4'}`, mudado: fs.statSync(a.pronto).mtimeMs });
-      }
+      }));
       lista.sort((x, y) => y.mudado - x.mudado);
       return json(res, 200, lista), true;
     }

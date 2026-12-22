@@ -122,7 +122,7 @@ const CT = (() => {
   }
   $('#c-aovivo-comecar').onclick = comecarAoVivo;
   $('#c-aovivo-parar').onclick = async () => {
-    if (!confirm('Parar de gravar a live?\n\nO que já foi gravado continua: o app termina de reconhecer a fala e junta tudo.')) return;
+    if (!await confirmar('Parar de gravar a live?\n\nO que já foi gravado continua: o app termina de reconhecer a fala e junta tudo.')) return;
     await fetch(`/api/projetos/${link.projeto}/aovivo`, { method: 'DELETE' });
   };
   async function baixar() {
@@ -1685,16 +1685,16 @@ const AV = (() => {
     $('#av-acoes').innerHTML = ac.join('');
     $('#av-cortar') && ($('#av-cortar').onclick = async () => {
       const r = await fetch(`/api/projetos/${id}/aovivo/cortes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelo: typeof MODELO !== 'undefined' ? MODELO : '' }) });
-      const d = await r.json(); if (!r.ok) return alert(d.erro);
+      const d = await r.json(); if (!r.ok) return avisar(d.erro);
       fechar(); abrirEdicao(id);
     });
     $('#av-parar') && ($('#av-parar').onclick = async () => {
-      if (!confirm('Parar de gravar a live?\n\nO que já foi gravado continua: o app termina de reconhecer a fala, junta tudo e (se os cortes forem automáticos) faz a última rodada.')) return;
+      if (!await confirmar('Parar de gravar a live?\n\nO que já foi gravado continua: o app termina de reconhecer a fala, junta tudo e (se os cortes forem automáticos) faz a última rodada.')) return;
       await fetch(`/api/projetos/${id}/aovivo`, { method: 'DELETE' }); atualizar();
     });
     $('#av-continuar') && ($('#av-continuar').onclick = async () => {
       const r = await fetch(`/api/projetos/${id}/aovivo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link: e.link, cortesACada: e.cortesACada }) });
-      const d = await r.json(); if (!r.ok) alert(d.erro); atualizar();
+      const d = await r.json(); if (!r.ok) avisar(d.erro); atualizar();
     });
     if (['gravando', 'encerrando'].includes(e.status) || e.juntando) timer = setTimeout(atualizar, 3000);
   }
@@ -1837,16 +1837,16 @@ const RV = (() => {
   async function salvar() {
     const corpo = { cortes: [...mudancas].map(([n, m]) => ({ n, ...m })), novos };
     const r = await fetch(`/api/projetos/${id}/revisao`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
-    const x = await r.json(); if (!r.ok) { alert(x.erro); return false; }
+    const x = await r.json(); if (!r.ok) { avisar(x.erro); return false; }
     d = x; mudancas = new Map(); novos = []; desenhar(); return true;
   }
   async function gerar() {
     const quantos = paraGerar().length + novos.length;
-    if (!confirm(`Gerar ${quantos} corte(s) agora?\n\nRoda no seu computador, sem o Claude (legenda, textos que pulam, zoom, sons). Os descartados somem da pasta cortes.`)) return;
+    if (!await confirmar(`Gerar ${quantos} corte(s) agora?\n\nRoda no seu computador, sem o Claude (legenda, textos que pulam, zoom, sons). Os descartados somem da pasta cortes.`)) return;
     if ((mudancas.size || novos.length) && !(await salvar())) return;
     const so = lista().filter((c) => typeof c.n === 'number' && (c.descartado ? c.gerado : !c.gerado || status(c)[0] === 'mudou')).map((c) => c.n);
     const r = await fetch(`/api/projetos/${id}/revisao/gerar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ so }) });
-    const x = await r.json(); if (!r.ok) return alert(x.erro);
+    const x = await r.json(); if (!r.ok) return avisar(x.erro);
     d.job = x; acompanhar();
   }
   async function acompanhar() {
@@ -1856,10 +1856,10 @@ const RV = (() => {
     if (j.rodando) { $('#rv-status').innerHTML = `<span class="girando"></span> Gerando ${j.feitos + 1} de ${j.total}${j.atual ? ' · ' + esc(j.atual) : ''}…`; timerJob = setTimeout(acompanhar, 2000); return; }
     { const r = await fetch(`/api/projetos/${id}/revisao`); if (r.ok) { d = await r.json(); desenhar(); } } // lista atualizada antes do aviso
     $('#rv-status').innerHTML = j.erro ? `<span style="color:var(--vermelho)">${esc(j.erro)}</span>` : j.total ? `✔ ${j.feitos} corte(s) gerado(s). <a href="#" id="rv-ver">Ver cortes</a>` : '';
-    $('#rv-ver') && ($('#rv-ver').onclick = (e) => { e.preventDefault(); fechar(); abrirPecas(id); });
+    $('#rv-ver') && ($('#rv-ver').onclick = async (e) => { e.preventDefault(); const qual = id; await fechar(); if (id !== qual) abrirPecas(qual); });
   }
-  function fechar() {
-    if ((mudancas.size || novos.length) && !confirm('Fechar sem salvar as alterações?')) return;
+  async function fechar() {
+    if ((mudancas.size || novos.length) && !await confirmar('Fechar sem salvar as alterações?')) return;
     clearTimeout(timerJob); v().pause(); $('#m-revisar').classList.add('escondido'); id = null;
     if (typeof naLista === 'function' && naLista()) carregarLista();
   }
@@ -1999,7 +1999,7 @@ const MK = (() => {
     $('#mk-lista').onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) preencher(marcas.find((m) => m.id === b.dataset.id)); };
     $('#mk-nova').onclick = () => preencher(null);
     $('#mk-salvar').onclick = salvar;
-    $('#mk-apagar').onclick = async () => { if (!atual || !confirm(`Apagar a marca "${atual.nome}"? (os vídeos já feitos não mudam)`)) return; await fetch(`/api/marcas/${atual.id}`, { method: 'DELETE' }); await lista(); preencher(marcas[0] || null); atualizarSelects(); };
+    $('#mk-apagar').onclick = async () => { if (!atual || !await confirmar(`Apagar a marca "${atual.nome}"? (os vídeos já feitos não mudam)`)) return; await fetch(`/api/marcas/${atual.id}`, { method: 'DELETE' }); await lista(); preencher(marcas[0] || null); atualizarSelects(); };
     $('#mk-pos').onclick = (e) => { const c = e.target.closest('.chip'); if (!c) return; $$('#mk-pos .chip').forEach((x) => x.classList.toggle('sel', x === c)); previa(); };
     for (const p of ['logo', 'intro', 'outro']) { $('#mk-' + p + '-arq').onchange = (e) => { const a = e.target.files[0]; e.target.value = ''; if (a) enviarArquivo(p, a); }; $('#mk-' + p + '-tirar').onclick = () => tirarArquivo(p); }
     $('#tela-marca').addEventListener('input', previa);
@@ -2106,14 +2106,14 @@ const SN = (() => {
       }
       if (e.target.closest('.sn-renomear')) {
         const atual = $('.sn-nome b', el).textContent;
-        const nome = prompt('Nome que aparece na biblioteca (o código usado nos vídeos continua o mesmo):', atual);
+        const nome = await perguntar('Nome que aparece na biblioteca (o código usado nos vídeos continua o mesmo):', atual);
         if (!nome || nome === atual) return;
         const r = await fetch(`/api/sons/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ nome }) });
         if (!r.ok) return msg((await r.json()).erro, 'erro');
         return carregar();
       }
       if (e.target.closest('.sn-apagar')) {
-        if (!confirm(`Tirar "${$('.sn-nome b', el).textContent}" da biblioteca?\n\nO arquivo vai para a Lixeira. Vídeos que já foram feitos com ele não mudam; se refizer um vídeo que usa este som, ele sai sem.`)) return;
+        if (!await confirmar(`Tirar "${$('.sn-nome b', el).textContent}" da biblioteca?\n\nO arquivo vai para a Lixeira. Vídeos que já foram feitos com ele não mudam; se refizer um vídeo que usa este som, ele sai sem.`)) return;
         if (tocando?.id === id) parar();
         const r = await fetch(`/api/sons/${encodeURIComponent(id)}`, { method: 'DELETE' });
         const d = await r.json();
@@ -2271,18 +2271,18 @@ const AT = (() => {
   const aplicar = () => fechar('/api/atualizacao/aplicar', 'Atualizando o VolktraEditor');
   // um clique só: baixa, aplica e abre de novo
   $('#at-aplicar').onclick = async () => {
-    if (!confirm('Atualizar agora?\n\nO VolktraEditor baixa a versão nova, fecha, instala e abre de novo sozinho. Seus vídeos e projetos não são mexidos.')) return;
+    if (!await confirmar('Atualizar agora?\n\nO VolktraEditor baixa a versão nova, fecha, instala e abre de novo sozinho. Seus vídeos e projetos não são mexidos.')) return;
     msg('');
     if (d?.preparada) return aplicar();
     direto = true;
     try { d = await chamar('/api/atualizacao/baixar', { method: 'POST' }); desenhar(); } catch (e) { direto = false; msg(e.message, 'erro'); }
   };
-  $('#at-voltar').onclick = () => {
-    if (confirm('Voltar para a versão anterior?\n\nO VolktraEditor fecha, devolve os arquivos de antes da última atualização e abre de novo. Seus vídeos e projetos não são mexidos.')) fechar('/api/atualizacao/voltar', 'Voltando para a versão anterior');
+  $('#at-voltar').onclick = async () => {
+    if (await confirmar('Voltar para a versão anterior?\n\nO VolktraEditor fecha, devolve os arquivos de antes da última atualização e abre de novo. Seus vídeos e projetos não são mexidos.')) fechar('/api/atualizacao/voltar', 'Voltando para a versão anterior');
   };
   $('#at-mesclar').onclick = async () => {
     try { d = await chamar('/api/atualizacao/mesclar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelo: typeof MODELO !== 'undefined' ? MODELO : '' }) }); desenhar(); }
-    catch (e) { alert(e.message); }
+    catch (e) { avisar(e.message); }
   };
   $('#at-mesclar-parar').onclick = async () => { try { d = await chamar('/api/atualizacao/mesclar/cancelar', { method: 'POST' }); desenhar(); } catch {} };
 

@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { avisarWindows, tituloDo } from './avisos-windows.mjs';
 import { lerChat, sinaisChat } from '../motor/chat.mjs';
 
 const lerJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
@@ -113,6 +114,7 @@ export function criarRevisao({ RAIZ, pastaDoProjeto, ffmpeg, log = () => {} }) {
       j.rodando = false; j.atual = null; j.proc = null;
       const falhas = saida.match(/falhou[^\n]*/g);
       if (c !== 0 || falhas) j.erro = (falhas?.join(' · ') || saida.trim().split('\n').slice(-2).join(' ')).slice(0, 400);
+      avisarWindows(j.erro ? `Cortes com problema: ${tituloDo(P)}` : `Cortes prontos: ${tituloDo(P)}`, j.erro || `${j.feitos} corte(s) gerado(s).`);
       log(`Revisão ${id}: gerou ${j.feitos} de ${j.total}${j.erro ? ' · ' + j.erro : ''}`);
     });
     return estadoJob(id);

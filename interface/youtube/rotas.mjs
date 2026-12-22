@@ -27,19 +27,15 @@ import { ffmpeg } from '../../motor/dependencias.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { receberArquivo } from '../envio.mjs';
 
 const PROJETOS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'projetos');
 const ENVIOS = path.join(PROJETOS, 'youtube-envios'); // vídeos arrastados para a fila de upload são copiados para cá
 const nomeSeguro = (n) => { const b = path.basename(String(n || '')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim(); return b && b !== '.' && b !== '..' ? b.slice(0, 150) : null; };
 /** grava o corpo da requisição direto num arquivo (vídeos grandes não passam pela memória) */
-function gravarCorpo(req, destino) {
-  return new Promise((ok, falha) => {
-    const temp = destino + '.parcial';
-    const out = fs.createWriteStream(temp);
-    req.pipe(out);
-    out.on('finish', () => fs.rename(temp, destino, (e) => (e ? falha(e) : ok(destino))));
-    out.on('error', falha); req.on('error', falha);
-  });
+async function gravarCorpo(req, destino) {
+  await receberArquivo(req, destino);
+  return destino;
 }
 /** vídeos prontos de "Meus vídeos": projetos\video-*\video_editado.mp4 e cada corte de projetos\video-*\cortes\.
  *  thumb = thumb.jpg feita no gerador de thumbnail (entra sozinha na fila de upload) */

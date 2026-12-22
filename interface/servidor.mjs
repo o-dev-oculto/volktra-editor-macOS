@@ -36,7 +36,12 @@ import { criarAtualizacoes } from './atualizacoes.mjs';
 import { criarSaude } from './saude.mjs';
 import { criarContasIA } from './contas-ia.mjs';
 import { temPremium, infoKit, PASTA_PREMIUM, sincronizarFontes, listarJsonKit, lerJsonKit } from '../motor/premium.mjs';
-import { planejarLimpeza, limpar as limparTemporarios } from './limpeza.mjs';
+import { criarLimpeza } from './limpeza.mjs';
+import { duracaoDe } from './duracoes.mjs';
+import { miniatura, fonteDaMiniatura } from './miniaturas.mjs';
+import { marcarFoco, avisosLigados, ligarAvisos } from './avisos-windows.mjs';
+import { voltarPendentes } from './reserva.mjs';
+import { receberArquivo, nomesDoPedido, nomeLivre, chegou, faltam, anotar, subDoTipo } from './envio.mjs';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.resolve(AQUI, '..');          // pasta principal do VolktraEditor
@@ -386,6 +391,12 @@ function pecasDoProjeto(pasta, pedido) {
   return [];
 }
 
+const enviosAtivos = new Map(); // pasta do vídeo → arquivos chegando agora (o cartão mostra "Enviando agora" e não deixa excluir)
+async function recebendo(pasta, faz) {
+  enviosAtivos.set(pasta, (enviosAtivos.get(pasta) || 0) + 1);
+  try { return await faz(); }
+  finally { const n = enviosAtivos.get(pasta) - 1; if (n > 0) enviosAtivos.set(pasta, n); else enviosAtivos.delete(pasta); }
+}
 async function listarProjetos() {
   const itens = await fsp.readdir(PROJETOS, { withFileTypes: true });
   const lista = [];
@@ -413,6 +424,8 @@ async function listarProjetos() {
         }
       } catch { try { const cfg = JSON.parse(fs.readFileSync(path.join(pasta, 'edicao.json'), 'utf8')); if (cfg.cortes?.length) revisaoResumo = { sugeridos: cfg.cortes.filter((c) => !c.descartado).length, gerados: 0 }; } catch {} }
     }
+    const videos = arquivos.filter(a => EXT_VIDEO.includes(path.extname(a).toLowerCase()) && a !== 'video_editado.mp4' && a !== pedido?.webcam?.arquivo);
+    const pecas = pecasDoProjeto(pasta, pedido), mini = fonteDaMiniatura(pasta, { arquivos, pecas, videos, tipo: pedido?.tipo });
     const pendentes = revisaoResumo ? revisaoResumo.sugeridos - revisaoResumo.gerados : 0;
     const status = ['editando', 'na-fila'].includes(ed?.status) ? ed.status
       : pedido?.revisar && pendentes > 0 && ed?.status !== 'erro' ? 'revisar'
@@ -425,7 +438,7 @@ async function listarProjetos() {
       formato: pedido?.formato || null,
       orientacao: pedido?.orientacao || 'vertical',
       criadoEm: pedido?.criadoEm || st.birthtime.toISOString(),
-      videos: arquivos.filter(a => EXT_VIDEO.includes(path.extname(a).toLowerCase()) && a !== 'video_editado.mp4' && a !== pedido?.webcam?.arquivo),
+      videos,
       materiais: Array.isArray(pedido?.materiais) ? pedido.materiais.length : 0,
       editado: temSaida,
       tipo: pedido?.tipo || null,
@@ -433,7 +446,9 @@ async function listarProjetos() {
       perfilNome: pedido?.perfilNome || null,
       revisao: revisaoResumo,
       aovivo: pedido?.aovivo ? (() => { const e = aoVivo.estado(id); return e && { status: e.status, gravadoSeg: e.gravadoSeg, transcritoSeg: e.transcritoSeg, cortesACada: e.cortesACada, cortadoAte: e.cortadoAte, cortes: e.cortes }; })() : null,
-      pecas: pecasDoProjeto(pasta, pedido),
+      pecas,
+      miniatura: mini ? `/api/projetos/${id}/miniatura?v=${mini.versao}` : null,
+      porLink: !!pedido?.link, enviandoAgora: enviosAtivos.has(pasta),
       temVideoEditado: arquivos.includes('video_editado.mp4'),
       thumb: arquivos.includes('thumb.jpg') ? 'thumb.jpg' : null,
       status,
@@ -460,12 +475,14 @@ function trabalhoRodando() {
   if (aoVivo?.ocupado()) return 'tem live sendo gravada';
   if (revisao.ocupado()) return 'tem cortes sendo gerados';
   if (editorTela.ocupado() || editorCenas.ocupado()) return 'tem vídeo sendo gerado pelo editor';
+  if (limpeza.ocupado()) return 'os arquivos temporários estão sendo limpos';
   if (cenasUsuario.ocupado()) return 'tem uma cena sendo testada';
   try { if (youtube.contexto()?.uploads?.listar().some((i) => ['enviando', 'na-fila', 'thumb'].includes(i.status))) return 'tem upload do YouTube em andamento'; } catch {}
   return null;
 }
 // o que impede excluir UM projeto (null = pode)
 function projetoOcupado(id, pasta) {
+  if (enviosAtivos.has(pasta)) return 'os arquivos dele ainda estão sendo enviados';
   if (['editando', 'na-fila'].includes(editor.estado(id)?.status)) return 'o Claude está editando esse vídeo (ou ele está na fila)';
   const live = aoVivo.estado(id);
   if (live && (['gravando', 'encerrando'].includes(live.status) || live.juntando)) return 'a live ainda está sendo gravada';
@@ -479,7 +496,7 @@ function projetoOcupado(id, pasta) {
   return null;
 }
 // limpeza dos temporários: o que está em uso não é tocado (motivo aparece na tela)
-let limpando = false;
+const limpeza = criarLimpeza(() => opcoesLimpeza());
 function opcoesLimpeza() {
   return {
     raizes: [PROJETOS, path.join(RAIZ, 'exemplos')],
@@ -536,7 +553,8 @@ async function excluirCortes(id, pasta) {
 // Devolve true se tudo foi para a Lixeira.
 async function paraLixeira(caminhos) {
   if (!caminhos.length) return true;
-  const ps = await lixeiraDoSistema(caminhos); // Mac: Lixeira do Finder (motor\plataforma.mjs)
+  // VOLKTRA_SEM_LIXEIRA=1: testes numa cópia do programa (não enche a Lixeira do usuário com arquivo de teste)
+  const ps = process.env.VOLKTRA_SEM_LIXEIRA !== '1' && await lixeiraDoSistema(caminhos); // Mac: Lixeira do Finder (motor\plataforma.mjs)
   const sobrou = caminhos.filter((c) => fs.existsSync(c));
   for (const c of sobrou) {
     try { await fsp.rm(c, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }); }
@@ -574,7 +592,7 @@ const servidor = http.createServer(async (req, res) => {
     }
 
     // janela do programa: "estou aberta" a cada 4 s / "saí" (fechou ou recarregou)
-    if (rota === '/api/janela/sinal' && req.method === 'POST') { if (!hostLocal(req, PORTA)) { res.writeHead(403); return res.end(); } vigia?.sinal(); res.writeHead(204); return res.end(); }
+    if (rota === '/api/janela/sinal' && req.method === 'POST') { if (!hostLocal(req, PORTA)) { res.writeHead(403); return res.end(); } vigia?.sinal(); marcarFoco(url.searchParams.get('foco') === '1'); res.writeHead(204); return res.end(); }
     if (rota === '/api/janela/saiu' && req.method === 'POST') { if (!hostLocal(req, PORTA)) { res.writeHead(403); return res.end(); } vigia?.saiu(); res.writeHead(204); return res.end(); }
     // link externo clicado dentro da janela do programa: abre no navegador do usuário (onde ele já está logado)
     if (rota === '/api/abrir-link' && req.method === 'POST') {
@@ -594,16 +612,12 @@ const servidor = http.createServer(async (req, res) => {
     if (rota === '/api/info' && req.method === 'GET') return json(res, 200, { raiz: RAIZ + path.sep, projetos: PROJETOS + path.sep });
 
     // ---------- limpar arquivos temporários (interface\limpeza.mjs) ----------
-    // GET = quanto dá para liberar (nada é apagado) · POST /api/limpeza/limpar = apaga (rota própria: servidor antigo responde 404)
-    if (rota === '/api/limpeza' && req.method === 'GET') {
-      const p = await planejarLimpeza(opcoesLimpeza());
-      return json(res, 200, { bytes: p.bytes, projetos: p.projetos.map((x) => ({ nome: x.nome, origem: x.origem, bytes: x.bytes })), pulados: p.pulados });
-    }
+    // POST /api/limpeza/medir = mede quanto dá para liberar (nada é apagado) · POST /api/limpeza/limpar = apaga o que foi medido
+    // · GET /api/limpeza = andamento e resultado. Rodam por trás: a tela pergunta de tempos em tempos e mostra a barra.
+    if (rota === '/api/limpeza' && req.method === 'GET') return json(res, 200, limpeza.andamento());
+    if (rota === '/api/limpeza/medir' && req.method === 'POST') return json(res, 200, limpeza.medir());
     if (rota === '/api/limpeza/limpar' && req.method === 'POST') {
-      if (limpando) return json(res, 409, { erro: 'A limpeza já está rodando. Espere terminar.' });
-      limpando = true;
-      try { return json(res, 200, await limparTemporarios(opcoesLimpeza())); }
-      finally { limpando = false; }
+      try { return json(res, 200, limpeza.limpar()); } catch (e) { return json(res, 409, { erro: e.message }); }
     }
 
     // ---------- API: biblioteca de fontes ----------
@@ -695,12 +709,7 @@ const servidor = http.createServer(async (req, res) => {
       const dir = path.join(PASTA_SONS, '.importando'); fs.mkdirSync(dir, { recursive: true });
       const temp = path.join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${path.extname(nome).toLowerCase()}`);
       try {
-        let tam = 0;
-        await new Promise((ok, falha) => {
-          const out = fs.createWriteStream(temp);
-          req.on('data', (p) => { tam += p.length; if (tam > 300_000_000) { req.destroy(); falha(new Error('Arquivo grande demais (máximo 300 MB).')); } });
-          req.pipe(out); out.on('finish', ok); out.on('error', falha); req.on('error', falha);
-        });
+        await receberArquivo(req, temp, { limite: 300_000_000, msgLimite: 'Arquivo grande demais (máximo 300 MB).' });
         const s = await importarSom(temp, { nomeOriginal: nome, tipo: url.searchParams.get('tipo') || 'auto', nome: url.searchParams.get('rotulo') || undefined });
         console.log(`[sons] importado ${s.id} (${s.tipo})`);
         return json(res, 200, { ok: true, som: s });
@@ -757,12 +766,7 @@ const servidor = http.createServer(async (req, res) => {
       if (!nome || !EXT_AUDIO.includes(path.extname(nome).toLowerCase())) return json(res, 400, { erro: 'Envie um áudio (MP3, WAV, M4A, OGG, FLAC).' });
       if (/^(voz_aprimorada|original_cortado)\./i.test(nome)) return json(res, 400, { erro: 'Renomeie o arquivo (esse nome é o do resultado).' });
       const destino = path.join(pasta, nome);
-      await new Promise((ok, falha) => {
-        const out = fs.createWriteStream(destino + '.parcial');
-        req.pipe(out);
-        out.on('finish', ok); out.on('error', falha); req.on('error', falha);
-      });
-      await fsp.rename(destino + '.parcial', destino);
+      await receberArquivo(req, destino);
       const info = await lerInfoVoz(pasta);
       Object.assign(info, { original: nome, status: 'aguardando' });
       await fsp.writeFile(path.join(pasta, 'voz.json'), JSON.stringify(info, null, 1), 'utf8');
@@ -821,10 +825,14 @@ const servidor = http.createServer(async (req, res) => {
         return json(res, 400, { erro: `A transição "${dados.transicao}" é nova e este servidor foi aberto antes dela existir. Feche a janela do VolktraEditor, espere uns 30 segundos, abra de novo pelo atalho e envie outra vez.` });
       const pasta = pastaDoProjeto(id);
       // "continuar": o projeto foi criado antes para baixar o vídeo pelo link; agora grava o pedido final mantendo o vídeo
-      let existente = null;
+      let existente = null, retomada = false;
       if (fs.existsSync(pasta)) {
         try { existente = JSON.parse(fs.readFileSync(path.join(pasta, 'pedido.json'), 'utf8')); } catch {}
-        if (!(dados.continuar && existente?.link)) return json(res, 409, { erro: `Já existe a pasta video-${id}. Use outro nome.` });
+        // envio que caiu no meio: o mesmo formulário enviado de novo continua de onde parou (só vão os arquivos que faltam)
+        if (dados.continuarEnvio && existente?.status === 'enviando') retomada = true;
+        else if (!(dados.continuar && existente?.link)) return json(res, 409, existente?.status === 'enviando'
+          ? { erro: `O envio de "${existente.titulo || id}" não terminou. Continue ou exclua ele em Meus vídeos, ou use outro nome.` }
+          : { erro: `Já existe a pasta video-${id}. Use outro nome.` });
       }
       let layout = null;
       if (dados.formato === 'cortes' && dados.layout) { try { layout = normalizarLayout(dados.layout); } catch (e) { return json(res, 400, { erro: e.message }); } }
@@ -896,7 +904,7 @@ const servidor = http.createServer(async (req, res) => {
             arquivo: null,
             modo: w.modo === 'loop' ? 'loop' : 'acompanhar',
             posicao: ['sup-dir', 'sup-esq', 'inf-dir', 'inf-esq'].includes(w.posicao) ? w.posicao : 'sup-dir',
-            formato: ['retangulo', 'quadrado', 'circulo'].includes(w.formato) ? w.formato : 'retangulo',
+            formato: ['retangulo', 'original', 'quadrado', 'circulo'].includes(w.formato) ? w.formato : 'retangulo',
             tamanho: Math.round(Math.min(60, Math.max(15, +w.tamanho || 36))),
             borda: w.borda === false ? false : /^#[0-9a-f]{6}$/i.test(String(w.borda)) ? String(w.borda) : '#FFFFFF',
             som: w.som === true,
@@ -935,14 +943,18 @@ const servidor = http.createServer(async (req, res) => {
         status: 'enviando',
         criadoEm: new Date().toISOString(),
       };
-      if (existente) Object.assign(pedido, { videos: existente.videos || [], link: existente.link, origem: existente.origem || null, trecho: existente.trecho || null, criadoEm: existente.criadoEm || pedido.criadoEm, ...(existente.aovivo ? { aovivo: existente.aovivo } : {}) });
+      if (existente && !retomada) Object.assign(pedido, { videos: existente.videos || [], link: existente.link, origem: existente.origem || null, trecho: existente.trecho || null, criadoEm: existente.criadoEm || pedido.criadoEm, ...(existente.aovivo ? { aovivo: existente.aovivo } : {}) });
+      // o que a tela vai mandar, já com o nome que cada arquivo terá no disco (sem repetir e sem nome de resultado do programa)
+      const arquivos = nomesDoPedido(dados.arquivos, nomeSeguro);
+      if (arquivos.length) pedido.arquivos = arquivos;
+      if (retomada) { pedido.criadoEm = existente.criadoEm || pedido.criadoEm; for (const a of arquivos) if (chegou(pasta, a)) anotar(pedido, a.tipo, a.salvo); }
       // marca (Brand Kit): a escolhida no formulário ('' = nenhuma); sem o campo, vale a padrão
       noPedido(pedido, dados.marca !== undefined ? String(dados.marca) : (await import('../motor/marca.mjs')).marcaPadrao()?.id, { FONTE_PADRAO });
       // perfil de canal escolhido no formulário: grava no pedido e copia os arquivos fixos (webcam do canal, mascote, logo...)
       if (dados.perfilCanal) aplicarNoPedido(pedido, String(dados.perfilCanal), pasta, { temWebcam: !!dados.webcam });
       await fsp.writeFile(path.join(pasta, 'pedido.json'), JSON.stringify(pedido, null, 1), 'utf8');
       await fsp.writeFile(path.join(pasta, 'roteiro.txt'), pedido.roteiro, 'utf8');
-      return json(res, 201, { id, pasta: `projetos\\video-${id}` });
+      return json(res, 201, { id, pasta: `projetos\\video-${id}`, arquivos: arquivos.map((a) => ({ ...a, chegou: retomada && chegou(pasta, a) })) });
     }
 
     // envio de arquivo: PUT /api/projetos/<id>/arquivo?nome=x.mp4&tipo=video|narracao|material  (corpo = arquivo bruto)
@@ -951,28 +963,21 @@ const servidor = http.createServer(async (req, res) => {
     if (m && req.method === 'PUT') {
       const pasta = pastaDoProjeto(m[1]);
       if (!pasta || !fs.existsSync(pasta)) return json(res, 404, { erro: 'Projeto não encontrado.' });
-      const nome = nomeSeguro(url.searchParams.get('nome'));
+      let nome = nomeSeguro(url.searchParams.get('nome'));
       const tipo = ['narracao', 'material', 'apresentador'].includes(url.searchParams.get('tipo')) ? url.searchParams.get('tipo') : 'video';
       if (!nome) return json(res, 400, { erro: 'Nome de arquivo inválido.' });
       const ext = path.extname(nome).toLowerCase();
       const permitidas = tipo === 'video' ? EXT_VIDEO : ['material', 'apresentador'].includes(tipo) ? EXT_IMAGEM : EXT_AUDIO;
       if (!permitidas.includes(ext)) return json(res, 400, { erro: `Tipo de arquivo não aceito: ${ext}` });
-      const sub = tipo === 'material' ? 'materiais' : tipo === 'apresentador' ? path.join('materiais', 'apresentador') : '';
+      const sub = subDoTipo(tipo);
       if (sub) await fsp.mkdir(path.join(pasta, sub), { recursive: true });
-      const destino = path.join(pasta, sub, nome);
-      const temp = destino + '.parcial';
-      await new Promise((ok, falha) => {
-        const out = fs.createWriteStream(temp);
-        req.pipe(out);
-        out.on('finish', ok); out.on('error', falha); req.on('error', falha);
-      });
-      await fsp.rename(temp, destino);
       const arqPedido = path.join(pasta, 'pedido.json');
+      // nome combinado na criação do pedido = é ele mesmo (pode ser um reenvio). Fora da lista: nunca passa por cima de outro arquivo
+      if (!JSON.parse(await fsp.readFile(arqPedido, 'utf8')).arquivos?.some((a) => a.tipo === tipo && a.salvo === nome))
+        nome = nomeLivre(nome, (n) => fs.existsSync(path.join(pasta, sub, n)));
+      await recebendo(pasta, () => receberArquivo(req, path.join(pasta, sub, nome)));
       const pedido = JSON.parse(await fsp.readFile(arqPedido, 'utf8'));
-      if (tipo === 'video') { if (!pedido.videos.includes(nome)) pedido.videos.push(nome); }
-      else if (tipo === 'apresentador') { pedido.apresentador = pedido.apresentador || []; if (!pedido.apresentador.includes('materiais/apresentador/' + nome)) pedido.apresentador.push('materiais/apresentador/' + nome); }
-      else if (tipo === 'material') { pedido.materiais = pedido.materiais || []; if (!pedido.materiais.includes('materiais/' + nome)) pedido.materiais.push('materiais/' + nome); }
-      else pedido.narracao = nome;
+      anotar(pedido, tipo, nome);
       await fsp.writeFile(arqPedido, JSON.stringify(pedido, null, 1), 'utf8');
       return json(res, 200, { ok: true, nome });
     }
@@ -987,12 +992,10 @@ const servidor = http.createServer(async (req, res) => {
       if (!nome0) return json(res, 400, { erro: 'Nome de arquivo inválido.' });
       if (!EXT_VIDEO.includes(path.extname(nome0).toLowerCase())) return json(res, 400, { erro: `A webcam precisa ser um vídeo (${EXT_VIDEO.join(', ')}).` });
       const nome = nome0.startsWith('webcam') ? nome0 : 'webcam-' + nome0;
-      const destino = path.join(pasta, nome), temp = destino + '.parcial';
-      await new Promise((ok, falha) => { const out = fs.createWriteStream(temp); req.pipe(out); out.on('finish', ok); out.on('error', falha); req.on('error', falha); });
-      await fsp.rename(temp, destino);
+      await recebendo(pasta, () => receberArquivo(req, path.join(pasta, nome)));
       const arqPedido = path.join(pasta, 'pedido.json');
       const pedido = JSON.parse(await fsp.readFile(arqPedido, 'utf8'));
-      pedido.webcam = { modo: 'acompanhar', ...(pedido.webcam || {}), arquivo: nome };
+      anotar(pedido, 'webcam', nome);
       await fsp.writeFile(arqPedido, JSON.stringify(pedido, null, 1), 'utf8');
       return json(res, 200, { ok: true, nome });
     }
@@ -1003,9 +1006,33 @@ const servidor = http.createServer(async (req, res) => {
       const pasta = pastaDoProjeto(m[1]);
       const arqPedido = path.join(pasta, 'pedido.json');
       const pedido = JSON.parse(await fsp.readFile(arqPedido, 'utf8'));
+      const resta = faltam(pasta, pedido);
+      if (resta.length) return json(res, 409, { erro: `Ainda falta enviar: ${resta.map((a) => a.nome).join(', ')}.`, faltam: resta });
+      delete pedido.arquivos; // a lista só serve enquanto o envio não termina
       pedido.status = 'aguardando';
       await fsp.writeFile(arqPedido, JSON.stringify(pedido, null, 1), 'utf8');
       return json(res, 200, { ok: true });
+    }
+    // miniatura do cartão (interface\miniaturas.mjs)
+    m = rota.match(/^\/api\/projetos\/([a-z0-9-]+)\/miniatura$/);
+    if (m && req.method === 'GET') {
+      const pasta = pastaDoProjeto(m[1]), pedido = lerJsonSeguro(path.join(pasta, 'pedido.json')), arquivos = await fsp.readdir(pasta).catch(() => []);
+      const videos = arquivos.filter((a) => EXT_VIDEO.includes(path.extname(a).toLowerCase()) && a !== 'video_editado.mp4' && a !== pedido?.webcam?.arquivo);
+      const arq = await miniatura(slug(m[1]), fonteDaMiniatura(pasta, { arquivos, videos, pecas: pecasDoProjeto(pasta, pedido), tipo: pedido?.tipo }));
+      if (!arq) return json(res, 404, { erro: 'Sem miniatura.' });
+      return enviarArquivo(req, res, arq);
+    }
+    // aviso do sistema quando uma tarefa termina: ligado/desligado
+    if (rota === '/api/avisos' && req.method === 'GET') return json(res, 200, { ligado: avisosLigados() });
+    if (rota === '/api/avisos' && req.method === 'POST') { ligarAvisos(JSON.parse(await lerCorpo(req)).ligado); return json(res, 200, { ligado: avisosLigados() }); }
+    // GET /api/projetos/<id>/envio — o que falta de um envio que parou no meio ("Continuar envio")
+    m = rota.match(/^\/api\/projetos\/([a-z0-9-]+)\/envio$/);
+    if (m && req.method === 'GET') {
+      const pasta = pastaDoProjeto(m[1]);
+      const pedido = lerJsonSeguro(path.join(pasta, 'pedido.json'));
+      if (!pedido) return json(res, 404, { erro: 'Projeto não encontrado.' });
+      const resta = faltam(pasta, pedido);
+      return json(res, 200, { status: pedido.status, formato: pedido.formato, conhecido: Array.isArray(pedido.arquivos), total: pedido.arquivos?.length || 0, faltam: resta, videos: pedido.videos || [] });
     }
 
     // ---------- API: biblioteca de estilos (menu "Estilos de vídeo") ----------
@@ -1145,8 +1172,7 @@ const servidor = http.createServer(async (req, res) => {
         if (!nome || !EXT_VIDEO.includes(path.extname(nome).toLowerCase())) return json(res, 400, { erro: 'Envie um vídeo (MP4, MOV, MKV, WEBM, AVI).' });
         if (/^exemplo\./i.test(nome)) return json(res, 400, { erro: 'Renomeie o arquivo (exemplo.mp4 é o nome do resultado).' });
         const destino = path.join(pasta, nome);
-        await new Promise((ok, falha) => { const out = fs.createWriteStream(destino + '.parcial'); req.pipe(out); out.on('finish', ok); out.on('error', falha); req.on('error', falha); });
-        await fsp.rename(destino + '.parcial', destino);
+        await receberArquivo(req, destino);
         const pedido = JSON.parse(await fsp.readFile(arqPedido, 'utf8'));
         if (!pedido.videos.includes(nome)) pedido.videos.push(nome);
         await fsp.writeFile(arqPedido, JSON.stringify(pedido, null, 1), 'utf8');
@@ -1245,26 +1271,25 @@ const servidor = http.createServer(async (req, res) => {
     // projetos video-* com "link" no pedido e original.mp4 completo (download que terminou)
     if (rota === '/api/baixados' && req.method === 'GET') {
       const lista = [];
-      for (const d of await fsp.readdir(PROJETOS, { withFileTypes: true }).catch(() => [])) {
-        if (!d.isDirectory() || !d.name.startsWith('video-')) continue;
+      await Promise.all((await fsp.readdir(PROJETOS, { withFileTypes: true }).catch(() => [])).map(async (d) => {
+        if (!d.isDirectory() || !d.name.startsWith('video-')) return;
         const pasta = path.join(PROJETOS, d.name), id = d.name.slice(6);
-        let p; try { p = JSON.parse(await fsp.readFile(path.join(pasta, 'pedido.json'), 'utf8')); } catch { continue; }
-        if (!p.link) continue;
+        let p; try { p = JSON.parse(await fsp.readFile(path.join(pasta, 'pedido.json'), 'utf8')); } catch { return; }
+        if (!p.link) return;
         const dl = downloads.get(id);
-        if (dl?.status === 'baixando') continue;
+        if (dl?.status === 'baixando') return;
         const arq = path.join(pasta, 'original.mp4');
-        let st; try { st = await fsp.stat(arq); } catch { continue; }
-        const info = String(spawnSync(ffmpeg(), ['-hide_banner', '-i', arq], { windowsHide: true }).stderr);
-        const md = info.match(/Duration: (\d+):(\d+):([\d.]+)/);
-        if (!md) continue; // arquivo incompleto
+        let st; try { st = await fsp.stat(arq); } catch { return; }
+        const duracao = await duracaoDe(arq);
+        if (!duracao) return; // arquivo incompleto
         let transcrito = false; try { transcrito = fs.existsSync(path.join(pasta, 'palavras.json')); } catch {}
         lista.push({
           id, titulo: p.titulo, link: p.link, origem: p.origem || null, trecho: p.trecho || null,
-          duracao: +md[1] * 3600 + +md[2] * 60 + +md[3], tamanho: st.size, em: st.mtime.toISOString(),
+          duracao, tamanho: st.size, em: st.mtime.toISOString(),
           temCortes: fs.existsSync(path.join(pasta, 'cortes', 'cortes.json')), transcrito, status: p.status || null,
           layout: p.layout || null, // a webcam marcada da última vez volta sozinha
         });
-      }
+      }));
       return json(res, 200, lista.sort((a, b) => b.em.localeCompare(a.em)));
     }
 
@@ -1411,9 +1436,11 @@ async function enviarArquivo(req, res, arq, baixarComo = null) {
   const tipo = TIPOS[path.extname(arq).toLowerCase()] || 'application/octet-stream';
   if (baixarComo) res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(baixarComo)}`);
   const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
-  if (range) {
-    const ini = range[1] ? Number(range[1]) : 0;
-    const fim = range[2] ? Number(range[2]) : st.size - 1;
+  if (range && (range[1] || range[2])) {
+    // "bytes=-500" = os ÚLTIMOS 500; o fim nunca passa do tamanho do arquivo
+    const ini = range[1] ? Number(range[1]) : Math.max(0, st.size - Number(range[2]));
+    const fim = range[1] && range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
+    if (ini >= st.size || ini > fim) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
     res.writeHead(206, { 'Content-Type': tipo, 'Content-Range': `bytes ${ini}-${fim}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': fim - ini + 1 });
     return enviarStream(fs.createReadStream(arq, { start: ini, end: fim }), res);
   }
@@ -1448,6 +1475,7 @@ function reconferirInstalacao() {
 servidor.listen(PORTA, '127.0.0.1', () => {
   try { const n = sincronizarFontes(); if (n) console.log(`  Kit Premium: ${n} fontes copiadas para a biblioteca.`); } catch {}
   reconferirInstalacao();
+  voltarPendentes(PROJETOS, (t) => console.log('  ' + t)); // editor da tela que parou no meio (programa fechado): volta ao que era
   console.log(`\n  VolktraEditor rodando em http://localhost:${PORTA}\n  ${MODO_JANELA ? '(fecha junto com a janela do programa)' : '(feche esta janela para desligar)'}\n`);
   abrirInterface();
 });

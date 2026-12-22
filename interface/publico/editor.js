@@ -6,8 +6,9 @@ const ED = (() => {
   const $e = (s) => document.querySelector('#m-editor ' + s);
   const CORES = { verde: '#3AD645', vermelho: '#FF3B3B', branco: '#FFFFFF', ouro: '#FFC400' };
   const SONS = ['']; // '' = sem som
+  const URL_SOM = {}; // id do efeito → arquivo para ouvir
   // os efeitos do programa (Kit Premium / motor\efeitos.mjs) e os que o usuário importou (biblioteca Sons e músicas); lido uma vez ao carregar a tela
-  fetch('/api/sons').then((r) => r.json()).then((d) => { for (const e of d.efeitos || []) if (!SONS.includes(e.id)) SONS.push(e.id); }).catch(() => {});
+  fetch('/api/sons').then((r) => r.json()).then((d) => { for (const e of d.efeitos || []) { if (!SONS.includes(e.id)) SONS.push(e.id); URL_SOM[e.id] = e.url; } }).catch(() => {});
   let id = null, E = null, S = null, hist = [], ligado = false, raf = null, pps = 40, arrasto = null, timerJob = null;
   const v = () => $e('#ed-video');
   const fmt = (t) => { t = Math.max(0, t || 0); return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
@@ -16,6 +17,13 @@ const ED = (() => {
   function guardar() { hist.push(JSON.stringify({ carimbos: S.carimbos, sons: S.sons, correcoes: S.correcoes, cortes: S.cortes, zoomInicio: S.zoomInicio, legY: S.legY, legTam: S.legTam })); if (hist.length > 80) hist.shift(); }
   function desfazer() { const h = hist.pop(); if (!h) return; Object.assign(S, JSON.parse(h)); S.sel = null; tudo(); }
   const sujo = () => hist.length > 0;
+  const gerando = () => !!E?.job?.rodando; // enquanto gera, nada muda na tela (as mudanças daqui são as que estão sendo aplicadas)
+  // campo que muda enquanto o usuário mexe (texto, altura, tamanho): guarda o estado de ANTES uma vez só, no começo do ajuste
+  function aoMexer(el, faz, fim) {
+    let guardou = false;
+    el.oninput = (e) => { if (!guardou) { guardar(); guardou = true; } faz(e.target.value); rodape(); };
+    el.onchange = () => { guardou = false; fim?.(); };
+  }
   // palavras com as trocas feitas aqui
   const palavras = () => E.palavras.map((p) => (S.correcoes[p.i] !== undefined ? { ...p, w: S.correcoes[p.i], mudou: true } : p));
 
@@ -121,9 +129,17 @@ const ED = (() => {
     // textos
     $e('#ed-f-textos').innerHTML = S.carimbos.map((c, k) => `<div class="ed-car ${S.sel?.tipo === 'carimbo' && S.sel.i === k ? 'sel' : ''}" data-k="${k}" style="left:${c.t * pps}px;width:${Math.max(10, (fimCarimbo(c) - c.t) * pps)}px;--c:${CORES[c.cor || 'branco']}">
       <span>${c.zoom ? '🔍 ' : ''}${c.som ? '🔊 ' : ''}${esc(String(c.txt).replace(/\|/g, ' '))}</span><i class="ed-alca" data-alca="${k}"></i></div>`).join('');
+    // efeitos sonoros avulsos (os sons dos textos que pulam ficam no próprio texto: 🔊)
+    $e('#ed-f-sons').innerHTML = S.sons.map((s, k) => `<div class="ed-som ${S.sel?.tipo === 'som' && S.sel.i === k ? 'sel' : ''}" data-k="${k}" style="left:${s.t * pps}px;opacity:${(s.vol ?? 1) === 0 ? 0.45 : 1}" title="${esc(s.som)} · ${fmt(s.t)} · volume ${volDe(s)}%">♪ ${esc(s.som)}</div>`).join('');
     // cortes
     const sel = S.marca && S.marca[1] > S.marca[0] ? `<div class="ed-marca" style="left:${S.marca[0] * pps}px;width:${(S.marca[1] - S.marca[0]) * pps}px"></div>` : S.marca ? `<div class="ed-marca-in" style="left:${S.marca[0] * pps}px"></div>` : '';
     $e('#ed-f-cortes').innerHTML = S.cortes.map(([a, b], k) => `<div class="ed-corte ${S.sel?.tipo === 'corte' && S.sel.i === k ? 'sel' : ''}" data-k="${k}" style="left:${a * pps}px;width:${Math.max(4, (b - a) * pps)}px">✂ ${(b - a).toFixed(1)} s</div>`).join('') + sel;
+  }
+  const volDe = (s) => Math.round((s.vol ?? 1) * 100);
+  let ouvindo = null;
+  function ouvir(s, pediu = false) { // pediu = clicou em Ouvir (ao mexer no volume, som que falta não abre aviso)
+    ouvindo?.pause(); if (!URL_SOM[s.som]) return pediu && avisar('Este efeito não está mais na biblioteca Sons e músicas.');
+    ouvindo = new Audio(URL_SOM[s.som]); ouvindo.volume = Math.min(1, 0.55 * (s.vol ?? 1)); ouvindo.play().catch(() => {});
   }
   // ---------- painel do item escolhido ----------
   function painel() {
@@ -139,10 +155,9 @@ const ED = (() => {
         <label class="ig-check"><input type="checkbox" id="ed-c-final" ${c.final ? 'checked' : ''}> Final (dourado, maior, com flash)</label>
         <button class="botao fantasma ed-apagar" id="ed-c-apagar">Apagar texto (Delete)</button>`;
       const muda = (f) => { guardar(); f(); tudo(false); };
-      $e('#ed-c-txt').onchange = (e) => muda(() => { c.txt = e.target.value; });
+      aoMexer($e('#ed-c-txt'), (x) => { c.txt = x; linhaDoTempo(); }, () => tudo(false));
       // Enter / Esc: sai do campo (aí os atalhos I, O, X, T, espaço voltam a valer)
       p.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur(); e.stopPropagation(); } }));
-      $e('#ed-c-txt').oninput = (e) => { c.txt = e.target.value; linhaDoTempo(); };
       $e('#ed-c-t').onchange = (e) => muda(() => { const d = fimCarimbo(c) - c.t; c.t = Math.max(0, +e.target.value); if (c.ate !== undefined) c.ate = +(c.t + d).toFixed(2); });
       $e('#ed-c-ate').onchange = (e) => muda(() => { c.ate = Math.max(c.t + 0.3, +e.target.value); });
       $e('#ed-c-zoom').oninput = (e) => { $e('#ed-c-zv').textContent = e.target.value + '%'; };
@@ -168,6 +183,21 @@ const ED = (() => {
       $e('#ed-p-volta') && ($e('#ed-p-volta').onclick = () => { guardar(); delete S.correcoes[w.i]; cacheBlocos = null; tudo(false); });
       return;
     }
+    if (sel?.tipo === 'som') {
+      const s = S.sons[sel.i], lista = SONS.includes(s.som) ? SONS : [...SONS, s.som];
+      p.innerHTML = `<h3>Efeito sonoro</h3>
+        <label class="rotulo">Som</label><select class="campo" id="ed-s-som">${lista.filter(Boolean).map((x) => `<option value="${esc(x)}" ${x === s.som ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+        <label class="rotulo">Quando toca (segundos)</label><input class="campo" type="number" step="0.1" min="0" id="ed-s-t" value="${s.t}">
+        <label class="rotulo">Volume <b>${volDe(s)}%</b></label><input type="range" id="ed-s-vol" min="0" max="200" step="5" value="${volDe(s)}">
+        <div class="ed-botoes"><button class="botao fantasma" id="ed-s-ouvir">▶ Ouvir</button><button class="botao fantasma" id="ed-s-apagar">Apagar som (Delete)</button></div>`;
+      $e('#ed-s-som').onchange = (e) => { guardar(); s.som = e.target.value; tudo(false); ouvir(s); };
+      $e('#ed-s-t').onchange = (e) => { guardar(); s.t = +Math.max(0, Math.min(E.duracao, +e.target.value || 0)).toFixed(2); ordenarSons(s); tudo(); };
+      $e('#ed-s-t').onkeydown = (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.target.blur(); } };
+      const rot = $e('#ed-s-vol').previousElementSibling.querySelector('b');
+      aoMexer($e('#ed-s-vol'), (x) => { s.vol = +(x / 100).toFixed(2); rot.textContent = x + '%'; linhaDoTempo(); }, () => ouvir(s));
+      $e('#ed-s-ouvir').onclick = () => ouvir(s, true); $e('#ed-s-apagar').onclick = apagarSel;
+      return;
+    }
     if (sel?.tipo === 'corte') {
       const [a, b] = S.cortes[sel.i];
       p.innerHTML = `<h3>Trecho cortado</h3><p>${fmt(a)} até ${fmt(b)} · ${(b - a).toFixed(1)} s</p><p class="dica">Na prévia o vídeo pula esse trecho. Ele sai de verdade quando você aplicar.</p>
@@ -182,24 +212,30 @@ const ED = (() => {
       <div class="ed-ajuda"><b>Como usar</b>
         <span>Clique na linha do tempo para ir até o ponto · <kbd>espaço</kbd> toca/pausa</span>
         <span>Arraste um texto para mudar quando ele aparece; puxe a ponta para mudar a duração</span>
+        <span>Arraste um efeito sonoro (♪) para mudar a hora; clique nele para o volume ou para apagar</span>
         <span>Clique numa palavra para trocar ou tirar da legenda</span>
         <span><kbd>I</kbd> marca o começo, <kbd>O</kbd> o fim, <kbd>X</kbd> corta o trecho marcado</span>
-        <span><kbd>T</kbd> novo texto aqui · <kbd>Delete</kbd> apaga o escolhido · <kbd>Ctrl+Z</kbd> desfaz</span></div>`;
+        <span><kbd>T</kbd> novo texto aqui · <kbd>S</kbd> novo som · <kbd>Delete</kbd> apaga o escolhido · <kbd>Ctrl+Z</kbd> desfaz</span></div>`;
     $e('#ed-g-zoom').onchange = (e) => { guardar(); S.zoomInicio = e.target.checked; tudo(false); };
-    $e('#ed-g-y').oninput = (e) => { S.legY = +e.target.value; e.target.previousElementSibling.querySelector('b').textContent = S.legY + ' px'; };
-    $e('#ed-g-y').onchange = () => { guardar(); rodape(); };
-    $e('#ed-g-tam').oninput = (e) => { S.legTam = +e.target.value; e.target.previousElementSibling.querySelector('b').textContent = S.legTam + '%'; };
-    $e('#ed-g-tam').onchange = () => { guardar(); rodape(); };
+    const ligarFaixa = (id2, campo, un) => { const el = $e(id2), b = el.previousElementSibling.querySelector('b'); aoMexer(el, (x) => { S[campo] = +x; b.textContent = x + un; }); };
+    ligarFaixa('#ed-g-y', 'legY', ' px'); ligarFaixa('#ed-g-tam', 'legTam', '%');
   }
   function rodape() {
     const n = hist.length;
     $e('#ed-status').textContent = n ? `${n} alteração(ões) não aplicada(s)${S.cortes.length ? ` · ${S.cortes.length} corte(s)` : ''}` : 'Sem alterações';
-    $e('#ed-aplicar').disabled = !n || E.job?.rodando; $e('#ed-descartar').disabled = !n;
+    $e('#ed-aplicar').disabled = !n || gerando(); $e('#ed-descartar').disabled = !n || gerando(); $e('#ed-cancelar').classList.toggle('escondido', !gerando());
+    document.querySelector('#m-editor .ed-janela').classList.toggle('gerando', gerando());
     $e('#ed-aplicar').title = E.job?.rodando ? 'Espere terminar o que está rodando.' : n ? '' : 'Faça alguma alteração primeiro.';
   }
   function tudo(comPainel = true) { cacheBlocos = null; linhaDoTempo(); if (comPainel) painel(); else if (S.sel?.tipo !== 'carimbo') painel(); rodape(); }
 
   // ---------- ações ----------
+  function ordenarSons(s) { S.sons.sort((a, b) => a.t - b.t); S.sel = { tipo: 'som', i: S.sons.indexOf(s) }; }
+  function novoSom() {
+    const som = SONS.find((x) => x === 'whoosh') || SONS[1];
+    if (!som) return void avisar('Nenhum efeito sonoro na biblioteca.\n\nImporte os seus em "Sons e músicas" e abra o Editor de novo.');
+    guardar(); const s = { t: +v().currentTime.toFixed(2), som }; S.sons.push(s); ordenarSons(s); tudo(); ouvir(s);
+  }
   function novoTexto() { guardar(); const t = +v().currentTime.toFixed(2); S.carimbos.push({ t, ate: +Math.min(E.duracao, t + 2).toFixed(2), txt: 'NOVO TEXTO', cor: 'branco', zoom: 0.08, som: 'whoosh' }); S.carimbos.sort((a, b) => a.t - b.t); S.sel = { tipo: 'carimbo', i: S.carimbos.findIndex((c) => c.t === t) }; tudo(); setTimeout(() => $e('#ed-c-txt')?.select(), 30); }
   function marcar(lado) {
     const t = +v().currentTime.toFixed(2);
@@ -207,35 +243,45 @@ const ED = (() => {
     linhaDoTempo();
   }
   function cortar() {
-    if (!S.marca || !(S.marca[1] > S.marca[0] + 0.1)) { alert('Marque o começo (I) e o fim (O) do trecho que quer cortar.'); return; }
+    if (!S.marca || !(S.marca[1] > S.marca[0] + 0.1)) { avisar('Marque o começo (I) e o fim (O) do trecho que quer cortar.'); return; }
     guardar(); S.cortes.push([S.marca[0], S.marca[1]]); S.cortes.sort((a, b) => a[0] - b[0]); S.marca = null; S.sel = null; tudo();
   }
   function apagarSel() {
-    const s = S.sel; if (!s) return;
+    const s = S.sel; if (!s || (s.tipo === 'palavra' && !E.editavel)) return;
     guardar();
     if (s.tipo === 'carimbo') S.carimbos.splice(s.i, 1);
     if (s.tipo === 'corte') S.cortes.splice(s.i, 1);
+    if (s.tipo === 'som') S.sons.splice(s.i, 1);
     if (s.tipo === 'palavra') S.correcoes[palavras()[s.i].i] = '';
     S.sel = null; tudo();
   }
   async function aplicar() {
     const tempo = S.cortes.reduce((s, [a, b]) => s + b - a, 0);
-    if (!confirm(`Aplicar as alterações e gerar o vídeo de novo?\n\nRoda no seu computador, sem o Claude${S.cortes.length ? ` · ${S.cortes.length} trecho(s) cortado(s) (${tempo.toFixed(1)} s)` : ''}.\nO vídeo pronto atual só é trocado no fim.`)) return;
+    if (!await confirmar(`Aplicar as alterações e gerar o vídeo de novo?\n\nRoda no seu computador, sem o Claude${S.cortes.length ? ` · ${S.cortes.length} trecho(s) cortado(s) (${tempo.toFixed(1)} s)` : ''}.\nO vídeo pronto atual só é trocado no fim.`)) return;
     const correcoes = {}; for (const [i, w] of Object.entries(S.correcoes)) correcoes[i] = w;
     const corpo = { carimbos: S.carimbos, sons: S.sons, correcoes, zoomInicio: S.zoomInicio, legenda: { y: S.legY, tamanho: S.legTam }, cortar: S.cortes };
     // solta o vídeo da prévia: o Windows não deixa trocar um arquivo aberto (o vídeo-fonte pode ser refeito)
     v().pause(); v().removeAttribute('src'); v().dataset.src = ''; v().load();
     await new Promise((ok) => setTimeout(ok, 400));
     const r = await fetch(`/api/projetos/${id}/editor/aplicar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
-    const d = await r.json(); if (!r.ok) return alert(d.erro);
-    E.job = d; hist = []; acompanhar();
+    const d = await r.json().catch(() => ({})); if (!r.ok) { voltarFonte(); return avisar(d.erro || 'Não consegui começar.'); }
+    E.job = d; acompanhar();
   }
+  // deu erro ou foi cancelado: o vídeo da prévia volta e as mudanças continuam na tela, para tentar de novo
+  function voltarFonte() { const t = v().currentTime; v().dataset.src = E.fonte; v().src = E.fonte; v().currentTime = t; }
   async function acompanhar() {
+    const meu = id; if (!meu) return;
     clearTimeout(timerJob);
     let j; try { j = await (await fetch(`/api/projetos/${id}/editor/aplicar`)).json(); } catch { timerJob = setTimeout(acompanhar, 2000); return; }
+    if (id !== meu) return; // fechou ou abriu outro vídeo enquanto perguntava
     E.job = j; rodape();
     if (j.rodando) { $e('#ed-status').innerHTML = `<span class="girando"></span> ${esc(j.etapa)}…`; $e('#ed-aplicar').disabled = true; timerJob = setTimeout(acompanhar, 1500); return; }
-    if (j.erro) { try { await carregar(); } catch {} $e('#ed-status').innerHTML = `<span style="color:var(--vermelho)">Não deu: ${esc(j.erro)}</span>`; return; }
+    if (j.cancelado || j.erro) {
+      voltarFonte();
+      const resto = hist.length ? ' Suas mudanças continuam aqui.' : '';
+      $e('#ed-status').innerHTML = j.cancelado ? `Cancelado: o vídeo ficou como estava.${resto}` : `<span style="color:var(--vermelho)">Não deu: ${esc(j.erro)}</span>${resto}`;
+      return;
+    }
     if (j.pronto) { await carregar(); $e('#ed-status').innerHTML = `✔ Vídeo gerado. <a href="#" id="ed-ver">▶ Ver o vídeo pronto</a>`; $e('#ed-ver').onclick = (e) => { e.preventDefault(); fechar(true); assistir(id, E.horizontal ? 'horizontal' : 'vertical'); }; }
   }
   async function carregar() {
@@ -269,9 +315,9 @@ const ED = (() => {
     $e('#ed-zoom-linha').value = pps;
     tudo();
   }
-  function fechar(forcar = false) {
-    if (!forcar && sujo() && !confirm('Fechar sem aplicar as alterações?')) return;
-    cancelAnimationFrame(raf); clearTimeout(timerJob); v().pause();
+  async function fechar(forcar = false) {
+    if (!forcar && !gerando() && sujo() && !await confirmar('Fechar sem aplicar as alterações?')) return;
+    cancelAnimationFrame(raf); clearTimeout(timerJob); v().pause(); ouvindo?.pause();
     document.querySelector('#m-editor').classList.add('escondido'); id = null;
     if (typeof naLista === 'function' && naLista()) carregarLista();
   }
@@ -281,15 +327,23 @@ const ED = (() => {
     $e('#ed-play').onclick = () => (v().paused ? v().play() : v().pause());
     v().addEventListener('play', () => { $e('#ed-play').textContent = '⏸'; });
     v().addEventListener('pause', () => { $e('#ed-play').textContent = '▶'; });
-    $e('#ed-novo-texto').onclick = novoTexto;
+    $e('#ed-novo-texto').onclick = novoTexto; $e('#ed-novo-som').onclick = novoSom;
+    $e('#ed-cancelar').onclick = async () => { $e('#ed-cancelar').disabled = true; try { await fetch(`/api/projetos/${id}/editor/cancelar`, { method: 'POST' }); } catch {} $e('#ed-cancelar').disabled = false; acompanhar(); };
     $e('#ed-in').onclick = () => marcar('in'); $e('#ed-out').onclick = () => marcar('out'); $e('#ed-cortar').onclick = cortar;
     $e('#ed-desfazer').onclick = desfazer;
     $e('#ed-aplicar').onclick = aplicar;
-    $e('#ed-descartar').onclick = () => { if (confirm('Descartar todas as alterações?')) carregar(); };
+    $e('#ed-descartar').onclick = async () => { if (await confirmar('Descartar todas as alterações?')) carregar(); };
     $e('#ed-zoom-linha').oninput = (e) => { const t = v().currentTime; pps = +e.target.value; linhaDoTempo(); $e('#ed-rolagem').scrollLeft = t * pps - $e('#ed-rolagem').clientWidth / 2; };
     // linha do tempo: clicar = ir; arrastar texto = mover; arrastar a ponta = duração
     $e('#ed-faixas').addEventListener('pointerdown', (e) => {
-      const alca = e.target.closest('[data-alca]'), car = e.target.closest('.ed-car'), pal = e.target.closest('.ed-pal'), cor = e.target.closest('.ed-corte');
+      const alca = e.target.closest('[data-alca]'), car = e.target.closest('.ed-car'), pal = e.target.closest('.ed-pal'), cor = e.target.closest('.ed-corte'), som = e.target.closest('.ed-som');
+      if (gerando()) return;
+      if (som) {
+        const k = +som.dataset.k, s = S.sons[k];
+        S.sel = { tipo: 'som', i: k }; painel(); linhaDoTempo();
+        arrasto = { obj: s, modo: 'som', x0: e.clientX, t0: s.t, guardou: false };
+        e.preventDefault(); return;
+      }
       if (car) {
         const k = +car.dataset.k, c = S.carimbos[k];
         S.sel = { tipo: 'carimbo', i: k }; painel(); linhaDoTempo();
@@ -304,19 +358,21 @@ const ED = (() => {
       if (!arrasto) return;
       const dt = (e.clientX - arrasto.x0) / pps; if (Math.abs(dt) < 0.02) return;
       if (!arrasto.guardou) { guardar(); arrasto.guardou = true; }
+      if (arrasto.modo === 'som') { arrasto.obj.t = +Math.max(0, Math.min(E.duracao, arrasto.t0 + dt)).toFixed(2); v().currentTime = arrasto.obj.t; linhaDoTempo(); return; }
       const c = S.carimbos[arrasto.k];
       if (arrasto.modo === 'mover') { const d = arrasto.fim0 - arrasto.t0; c.t = +Math.max(0, Math.min(E.duracao - 0.2, arrasto.t0 + dt)).toFixed(2); c.ate = +Math.min(E.duracao, c.t + d).toFixed(2); v().currentTime = c.t; }
       else c.ate = +Math.max(c.t + 0.3, Math.min(E.duracao, arrasto.fim0 + dt)).toFixed(2);
       linhaDoTempo();
     });
     // soltar: o texto continua selecionado (depois de reordenar pelo tempo, acha ele de novo)
-    window.addEventListener('pointerup', () => { if (arrasto) { const obj = S.carimbos[arrasto.k]; arrasto = null; S.carimbos.sort((a, b) => a.t - b.t); S.sel = { tipo: 'carimbo', i: S.carimbos.indexOf(obj) }; tudo(); } });
+    window.addEventListener('pointerup', () => { if (arrasto?.modo === 'som') { const s = arrasto.obj; arrasto = null; ordenarSons(s); tudo(); } else if (arrasto) { const obj = S.carimbos[arrasto.k]; arrasto = null; S.carimbos.sort((a, b) => a.t - b.t); S.sel = { tipo: 'carimbo', i: S.carimbos.indexOf(obj) }; tudo(); } });
     document.addEventListener('keydown', (e) => {
       if (!id || document.querySelector('#m-editor').classList.contains('escondido')) return;
       if (e.target.matches('input, textarea, select')) return;
+      if (gerando()) { if (e.key === 'Escape') fechar(); return; }
       const k = e.key.toLowerCase();
       if (e.key === ' ') { e.preventDefault(); v().paused ? v().play() : v().pause(); }
-      else if (k === 'i') marcar('in'); else if (k === 'o') marcar('out'); else if (k === 'x') cortar(); else if (k === 't') novoTexto();
+      else if (k === 'i') marcar('in'); else if (k === 'o') marcar('out'); else if (k === 'x') cortar(); else if (k === 't') novoTexto(); else if (k === 's' && !e.ctrlKey && !e.metaKey) novoSom();
       else if (e.key === 'Delete' || e.key === 'Backspace') apagarSel();
       else if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); desfazer(); }
       else if (e.key === 'ArrowLeft') v().currentTime = Math.max(0, v().currentTime - (e.shiftKey ? 1 : 1 / 30));

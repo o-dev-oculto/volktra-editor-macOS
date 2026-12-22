@@ -26,7 +26,8 @@ export const atalho = (acao) => `${acao} VolktraEditor${EXT_ATALHO}`; // 'Abrir'
 export const GERENCIADOR = MAC ? 'Finder' : LINUX ? 'gerenciador de arquivos' : 'Explorer';
 
 /** dados do programa fora da pasta dele (janela, YouTube, mídia, atualização, yt-dlp) */
-export const PASTA_APP = MAC ? path.join(os.homedir(), 'Library', 'Application Support', 'VolktraEditor')
+/** (VOLKTRA_DADOS = outra pasta, só para os testes automáticos) */
+export const PASTA_APP = process.env.VOLKTRA_DADOS ? path.join(process.env.VOLKTRA_DADOS, 'VolktraEditor') : MAC ? path.join(os.homedir(), 'Library', 'Application Support', 'VolktraEditor')
   : LINUX ? path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'VolktraEditor')
   : path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'VolktraEditor');
 
@@ -136,6 +137,16 @@ export function paraLixeira(caminhos) {
     p.on('error', () => { clearTimeout(t); ok(false); });
     p.on('close', (c) => { clearTimeout(t); ok(c === 0); });
   });
+}
+
+/** notificação do sistema (tarefa demorada terminou). Os textos nunca entram no meio do script: vão como argumento/ambiente */
+export function notificar(titulo, texto, icone) {
+  let p;
+  if (MAC) p = spawn('osascript', ['-e', 'on run argv', '-e', 'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'end run', '--', titulo, texto], { stdio: 'ignore' });
+  else if (LINUX) p = spawn('notify-send', ['--app-name=VolktraEditor', ...(icone ? ['--icon=' + icone] : []), '--', titulo, texto], { stdio: 'ignore' }); // sem o notify-send, só não avisa
+  else return false;
+  p.on('error', () => {}); p.unref();
+  return true;
 }
 
 /** encerra um processo e os filhos dele (o Claude Code abre outros programas) */

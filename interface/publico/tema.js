@@ -60,11 +60,12 @@
         document.body.appendChild(caixa);
       } else if (!sim && caixa) { caixa.remove(); caixa = null; location.reload(); }
     };
-    const sinal = () => fetch('/api/janela/sinal', { method: 'POST', keepalive: true })
+    const sinal = () => fetch(`/api/janela/sinal?foco=${!document.hidden && document.hasFocus() ? 1 : 0}`, { method: 'POST', keepalive: true })
       .then((r) => { if (!r.ok) throw 0; falhas = 0; fechado(false); })
       .catch(() => { if (++falhas >= 2 && !window.VOLKTRA_OFICINA) fechado(true); });
     sinal(); setInterval(sinal, 4000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) sinal(); });
+    document.addEventListener('visibilitychange', () => sinal());
+    addEventListener('blur', () => sinal()); // saiu da frente: o aviso do sistema já pode aparecer
     addEventListener('pagehide', () => navigator.sendBeacon('/api/janela/saiu'));
     // links de fora (passo a passo do Google, da Meta...) abrem no navegador do usuário, onde ele já está logado
     document.addEventListener('click', (e) => {

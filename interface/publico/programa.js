@@ -78,9 +78,9 @@ const CI = (() => {
     if (acao === 'abrir') return PROG.abrirLink(x.tarefa.url);
     if (acao === 'criar-chave') return PROG.abrirLink('https://aistudio.google.com/apikey');
     if (acao === 'usar') { await PROG.chamar('/api/claude/escolha', { ia: id }); INFO_CLAUDE = null; await montarModelos(); return carregar(); }
-    if (acao === 'sair' && !confirm(x.porChave ? 'Apagar a chave guardada?' : `Sair da conta no ${x.nome}?\n\nVale para este computador inteiro, não só para o VolktraEditor.`)) return;
+    if (acao === 'sair' && !await confirmar(x.porChave ? 'Apagar a chave guardada?' : `Sair da conta no ${x.nome}?\n\nVale para este computador inteiro, não só para o VolktraEditor.`)) return;
     if (acao === 'trocar') {
-      if (!confirm(`Trocar a conta do ${x.nome}?\n\nVocê sai da conta atual (neste computador inteiro) e a página de login abre para entrar com outra.`)) return;
+      if (!await confirmar(`Trocar a conta do ${x.nome}?\n\nVocê sai da conta atual (neste computador inteiro) e a página de login abre para entrar com outra.`)) return;
       dados = await PROG.chamar('/api/ias/sair', { ...corpo, confirmado: true }); desenhar();
       for (let i = 0; i < 60; i++) { // espera sair para abrir o login
         await new Promise((ok) => setTimeout(ok, 700)); dados = await PROG.chamar('/api/ias'); desenhar();
@@ -101,7 +101,7 @@ const CI = (() => {
     el.onclick = async (ev) => {
       const b = ev.target.closest('[data-acao]'); if (!b) return;
       const c = b.closest('[data-ia]'); b.disabled = true;
-      try { await agir(c.dataset.ia, b.dataset.acao, c); } catch (e) { alert(e.message); }
+      try { await agir(c.dataset.ia, b.dataset.acao, c); } catch (e) { avisar(e.message); }
       b.disabled = false;
     };
     el.onkeydown = (ev) => { if (ev.key === 'Enter' && ev.target.dataset.campo) ev.target.parentElement.querySelector('[data-acao]').click(); };
@@ -111,15 +111,15 @@ const CI = (() => {
   // instalar as que faltam, uma depois da outra (opcional)
   $('#ci-todas').onclick = async () => {
     const faltam = (dados?.ias || []).filter((x) => !x.instalado && x.tarefa?.estado !== 'rodando');
-    if (!faltam.length) return void alert('As quatro já estão instaladas.');
-    if (!confirm(`Instalar ${faltam.map((x) => x.nome).join(', ')}?\n\nCada uma ainda precisa da conta dela para funcionar. Você só precisa de uma.`)) return;
+    if (!faltam.length) return void avisar('As quatro já estão instaladas.');
+    if (!await confirmar(`Instalar ${faltam.map((x) => x.nome).join(', ')}?\n\nCada uma ainda precisa da conta dela para funcionar. Você só precisa de uma.`)) return;
     const b = $('#ci-todas'); b.disabled = true;
     try {
       for (const x of faltam) {
         await PROG.chamar('/api/ias/instalar', { ia: x.id }); carregar();
         do { await new Promise((ok) => setTimeout(ok, 1500)); } while ((await PROG.chamar('/api/ias')).ias.find((i) => i.id === x.id).tarefa?.estado === 'rodando');
       }
-    } catch (e) { alert(e.message); }
+    } catch (e) { avisar(e.message); }
     b.disabled = false; carregar();
   };
   return { abrir: () => mostrar($('#ci-grade')), mostrar, parar };
@@ -130,9 +130,9 @@ const SD = (() => {
   let d = null, timer = null;
   const SINAL = { ok: '✅', aviso: '⚠️', erro: '❌' };
   async function consertar() {
-    if (!confirm('Consertar o VolktraEditor?\n\nO programa fecha, reinstala as bibliotecas, confere tudo e abre de novo sozinho. Precisa de internet e leva alguns minutos. Seus vídeos, projetos e contas não são mexidos.')) return;
+    if (!await confirmar('Consertar o VolktraEditor?\n\nO programa fecha, reinstala as bibliotecas, confere tudo e abre de novo sozinho. Precisa de internet e leva alguns minutos. Seus vídeos, projetos e contas não são mexidos.')) return;
     try { const r = await PROG.chamar('/api/saude/consertar', { confirmado: true }); OFICINA.acompanhar(r.desde, 'Consertando o VolktraEditor'); }
-    catch (e) { alert(e.message); }
+    catch (e) { avisar(e.message); }
   }
   const linha = (i) => {
     const c = d.correcoes[i.id], roda = c?.estado === 'rodando';
@@ -153,15 +153,15 @@ const SD = (() => {
     if (ev.target.closest('[data-consertar]')) return consertar();
     const b = ev.target.closest('[data-corrigir]'); if (!b) return;
     b.disabled = true;
-    try { await PROG.chamar('/api/saude/corrigir', { id: b.dataset.corrigir }); carregar(); } catch (e) { alert(e.message); b.disabled = false; }
+    try { await PROG.chamar('/api/saude/corrigir', { id: b.dataset.corrigir }); carregar(); } catch (e) { avisar(e.message); b.disabled = false; }
   };
   $$('.btn-consertar').forEach((b) => { b.onclick = consertar; });
   $('#sd-conferir').onclick = async () => { const b = $('#sd-conferir'); b.disabled = true; $('#sd-resumo').textContent = 'Conferindo…'; await carregar(true); b.disabled = false; };
   $('#sd-atalho').onclick = async () => {
     try {
       await PROG.chamar('/api/saude/corrigir', { id: 'atalho' });
-      for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, 500)); const c = (await PROG.chamar('/api/saude')).correcoes.atalho; if (c.estado !== 'rodando') return void alert(c.texto); }
-    } catch (e) { alert(e.message); }
+      for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, 500)); const c = (await PROG.chamar('/api/saude')).correcoes.atalho; if (c.estado !== 'rodando') return void avisar(c.texto); }
+    } catch (e) { avisar(e.message); }
   };
   $('#sd-relatorio').onclick = async () => {
     const b = $('#sd-relatorio'), txt = $('#sd-relatorio-txt'), aviso = $('#sd-copiado'); b.disabled = true; aviso.textContent = 'Montando…';
@@ -228,7 +228,7 @@ const BV = (() => {
       '', '<button class="ci-link" data-ir="2">Voltar</button><button class="botao" data-ir="fim">Começar a usar</button>');
   }
   caixa.onclick = async (ev) => {
-    if (ev.target.closest('[data-baixar]')) { ev.target.disabled = true; await PROG.chamar('/api/saude/corrigir', { id: 'modelos' }).catch((e) => alert(e.message)); return; }
+    if (ev.target.closest('[data-baixar]')) { ev.target.disabled = true; await PROG.chamar('/api/saude/corrigir', { id: 'modelos' }).catch((e) => avisar(e.message)); return; }
     const b = ev.target.closest('[data-ir]'); if (!b) return;
     if (b.dataset.ir === 'fim') { clearTimeout(timer); CI.parar(); passo = 0; caixa.classList.add('escondido'); PROG.chamar('/api/boas-vindas', {}).catch(() => {}); return; }
     passo = +b.dataset.ir; mostrar();

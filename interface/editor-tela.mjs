@@ -6,7 +6,9 @@
 //   GET  /api/projetos/<id>/editor/fonte      o vídeo-fonte (original, ou trabalho\enxuto.mp4 se tem pausas/trechos cortados)
 //   POST /api/projetos/<id>/editor/aplicar    { carimbos, sons, correcoes, zoomInicio, legenda: { y, tamanho }, cortar: [[x, y]] }
 //                                             → grava no edicao.json, roda o enxugar.mjs (se precisar) e o editar.mjs
-//   GET  /api/projetos/<id>/editor/aplicar    andamento ({ rodando, etapa, erro, pronto })
+//   GET  /api/projetos/<id>/editor/aplicar    andamento ({ rodando, etapa, erro, pronto, cancelado })
+//   POST /api/projetos/<id>/editor/cancelar   para a geração
+// Falhou ou cancelou = o edicao.json (e o vídeo sem pausas) volta ao que era (interface\reserva.mjs).
 // Tempos: tudo na linha do tempo do VÍDEO-FONTE (é a mesma dos carimbos no edicao.json). "cortar" vem nesse tempo e vira
 // "remover" (tempo do original) usando os trechos do trabalho\enxugar.json; textos e sons depois do corte andam para trás.
 // =====================================================================================
@@ -15,6 +17,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { resolverTema } from '../motor/temas.mjs';
 import { lerMarca } from '../motor/marca.mjs';
+import { WINDOWS, matarArvore } from '../motor/plataforma.mjs';
+import { avisarWindows, tituloDo } from './avisos-windows.mjs';
+import { guardar, marcar, voltar, descartar } from './reserva.mjs';
 
 const lerJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
 export const FORMATOS_EDITOR = ['somente-video', 'video-narracao'];
@@ -89,7 +94,7 @@ export function criarEditorTela({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, e
       ...c, t: num(c.t), ...(c.ate !== undefined && c.ate !== null ? { ate: num(c.ate) } : {}), txt: String(c.txt).slice(0, 80),
       cor: ['verde', 'vermelho', 'branco', 'ouro'].includes(c.cor) ? c.cor : 'branco', ...(c.zoom ? { zoom: Math.min(0.3, Math.max(0, +c.zoom)) } : { zoom: undefined }),
     }));
-    if (Array.isArray(d.sons)) cfg.sons = d.sons.filter((s) => Number.isFinite(+s.t) && s.som).map((s) => ({ t: num(s.t), som: String(s.som) }));
+    if (Array.isArray(d.sons)) cfg.sons = d.sons.filter((s) => Number.isFinite(+s.t) && s.som).map((s) => ({ ...s, t: num(s.t), som: String(s.som), vol: Number.isFinite(+s.vol) && s.vol !== null ? Math.min(2, Math.max(0, +(+s.vol).toFixed(2))) : undefined }));
     if (d.zoomInicio !== undefined) { if (d.zoomInicio) delete cfg.zoomInicio; else cfg.zoomInicio = false; }
     if (d.legenda && typeof d.legenda === 'object') {
       cfg.legenda = typeof cfg.legenda === 'object' && cfg.legenda ? cfg.legenda : {};
@@ -112,32 +117,48 @@ export function criarEditorTela({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, e
       cfg.carimbos = (cfg.carimbos || []).filter((c) => !(c.t > x && c.t < y)).map((c) => ({ ...c, t: anda(c.t), ...(c.ate !== undefined ? { ate: Math.max(anda(c.t) + 0.3, c.ate > x && c.ate < y ? x : anda(c.ate)) } : {}) }));
       cfg.sons = (cfg.sons || []).filter((s) => !(s.t > x && s.t < y)).map((s) => ({ ...s, t: anda(s.t) }));
     }
+    guardar(P, ['edicao.json', 'legenda.srt', 'palavras_enxuto.json', 'trabalho/enxugar.json', 'trabalho/enxuto.mp4']);
     fs.writeFileSync(arq, JSON.stringify(cfg, null, 2));
+    marcar(P);
     // roda (sem IA): enxugar (se tem pausas/trechos cortados) → editar
-    const j = { rodando: true, etapa: 'Começando…', erro: null, pronto: false };
+    const j = { rodando: true, etapa: 'Começando…', erro: null, pronto: false, cancelado: false, proc: null };
     jobs.set(id, j);
+    const parou = (erro) => { voltar(P); j.proc = null; j.erro = erro; j.rodando = false; if (!j.cancelado) avisarWindows(`Não deu para gerar: ${tituloDo(P)}`, erro); log(`Editor da tela ${id}: ${erro}`); };
     const passos = [...(usaEnxuto(cfg) ? [['enxugar.mjs', cortes.length ? 'Cortando os trechos' : 'Preparando o vídeo']] : []), ['editar.mjs', 'Gerando o vídeo (legenda, textos, zoom, sons)']];
     const rodar = (i) => {
-      if (i >= passos.length) { j.rodando = false; j.pronto = true; j.etapa = 'Pronto'; log(`Editor da tela ${id}: vídeo gerado`); return; }
+      if (j.cancelado) return parou('Cancelado');
+      if (i >= passos.length) { descartar(P); j.proc = null; j.rodando = false; j.pronto = true; j.etapa = 'Pronto'; avisarWindows(`Vídeo pronto: ${tituloDo(P)}`, 'As mudanças do Editor foram aplicadas.'); log(`Editor da tela ${id}: vídeo gerado`); return; }
       const [script, rot] = passos[i]; j.etapa = rot;
-      const p = spawn(process.execPath, [path.join(RAIZ, 'motor', script), '--pasta', P], { cwd: RAIZ, windowsHide: true });
+      const p = spawn(process.execPath, [path.join(RAIZ, 'motor', script), '--pasta', P], { cwd: RAIZ, windowsHide: true, detached: !WINDOWS }); // detached = grupo próprio (cancelar encerra tudo)
+      j.proc = p;
       let saida = ''; const ler = (b) => { saida = (saida + b).slice(-2000); };
       p.stdout.on('data', ler); p.stderr.on('data', ler);
-      p.on('close', (c) => { if (c !== 0) { j.rodando = false; j.erro = saida.trim().split('\n').filter((l) => !/Warning/.test(l)).slice(-2).join(' ').slice(0, 300) || 'falhou'; return; } rodar(i + 1); });
+      p.on('close', (c) => {
+        // cancelado no último instante, com o vídeo novo já no lugar: vale como pronto
+        if (c === 0 && i === passos.length - 1) j.cancelado = false;
+        if (j.cancelado) return parou('Cancelado');
+        if (c !== 0) return parou(saida.trim().split('\n').filter((l) => !/Warning/.test(l)).slice(-2).join(' ').slice(0, 300) || 'falhou');
+        rodar(i + 1);
+      });
     };
     rodar(0);
     return estadoJob(id);
   }
-  function estadoJob(id) { const j = jobs.get(id); return j ? { rodando: j.rodando, etapa: j.etapa, erro: j.erro, pronto: j.pronto } : null; }
+  function estadoJob(id) { const j = jobs.get(id); return j ? { rodando: j.rodando, etapa: j.etapa, erro: j.erro, pronto: j.pronto, cancelado: j.cancelado } : null; }
+  function cancelar(id) {
+    const j = jobs.get(id); if (!j?.rodando) return { ok: false };
+    j.cancelado = true; j.etapa = 'Cancelando'; matarArvore(j.proc); return { ok: true };
+  }
 
   async function rotas(req, res, rota, { json, lerCorpo, slug }) {
-    const m = rota.match(/^\/api\/projetos\/([a-z0-9-]+)\/editor(?:\/(fonte|aplicar))?$/);
+    const m = rota.match(/^\/api\/projetos\/([a-z0-9-]+)\/editor(?:\/(fonte|aplicar|cancelar))?$/);
     if (!m) return false;
     const id = slug(m[1]);
     try {
       if (!m[2] && req.method === 'GET') { json(res, 200, estado(id)); return true; }
       if (m[2] === 'fonte' && req.method === 'GET') { const { P, cfg } = abrir(id); await enviarArquivo(req, res, fonteDe(P, cfg)); return true; }
       if (m[2] === 'aplicar' && req.method === 'POST') { json(res, 200, aplicar(id, JSON.parse((await lerCorpo(req)) || '{}'))); return true; }
+      if (m[2] === 'cancelar' && req.method === 'POST') { json(res, 200, cancelar(id)); return true; }
       if (m[2] === 'aplicar' && req.method === 'GET') { json(res, 200, estadoJob(id) || { rodando: false }); return true; }
     } catch (e) { json(res, e.status || 400, { erro: e.message }); return true; }
     return false;

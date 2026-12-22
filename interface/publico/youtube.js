@@ -120,7 +120,7 @@ const YT = (() => {
       const canal = estado.conexoes.find((c) => c.id === id);
       if (b.dataset.acao === 'reconectar') return conectar(id, canal.permissoes);
       if (b.dataset.acao === 'remover') {
-        if (!confirm(`Remover o canal "${canal.titulo}" do VolktraEditor?\n\nO acesso também é revogado no Google. Os vídeos do canal não são afetados.`)) return;
+        if (!await confirmar(`Remover o canal "${canal.titulo}" do VolktraEditor?\n\nO acesso também é revogado no Google. Os vídeos do canal não são afetados.`)) return;
         try { await api('conexoes/' + id, { metodo: 'DELETE' }); await carregar(); msg('#yt-msg-canal', 'ok', 'Canal removido.'); }
         catch (e) { msg('#yt-msg-canal', 'erro', esc(e.message)); }
       }
@@ -148,7 +148,7 @@ const YT = (() => {
       } catch (e) { msg('#yt-msg-cred', 'erro', esc(e.message)); }
     };
     q('#yt-apagar').onclick = async () => {
-      if (!confirm('Apagar a API key, o Client ID e o Client Secret deste computador?\n(Os canais conectados vão precisar reconectar quando você cadastrar de novo.)')) return;
+      if (!await confirmar('Apagar a API key, o Client ID e o Client Secret deste computador?\n(Os canais conectados vão precisar reconectar quando você cadastrar de novo.)')) return;
       try { desenharCredenciais(await api('credenciais', { metodo: 'DELETE' })); msg('#yt-msg-cred', 'ok', 'Credenciais apagadas.'); }
       catch (e) { msg('#yt-msg-cred', 'erro', esc(e.message)); }
     };
@@ -290,13 +290,13 @@ const YT = (() => {
         }
         if (b.dataset.acao === 'tirar') { await api('ideias/salvos/' + id, { metodo: 'DELETE' }); if (ultimo) { const u = ultimo.itens.find((x) => x.id === id); if (u) u.salvo = false; } salvos(); }
         if (b.dataset.acao === 'nota') {
-          const nota = prompt('Nota para esta ideia:', v?.nota || '');
+          const nota = await perguntar('Nota para esta ideia:', v?.nota || '');
           if (nota !== null) { await api('ideias/salvos/' + id, { metodo: 'PUT', corpo: { nota } }); salvos(); }
         }
         if (b.dataset.acao === 'parecidas') P.abrir(v);
         if (b.dataset.acao === 'clonar-ideia') CL.ideia(v);
         if (b.dataset.acao === 'clonar-estilo') await CL.estilo(v, b);
-      } catch (e) { alert(e.message); }
+      } catch (e) { avisar(e.message); }
     }
     function ligar() {
       document.querySelectorAll('#yt-ideias .yt-subabas .chip').forEach((b) => (b.onclick = () => irSub(b.dataset.sub)));
@@ -745,7 +745,7 @@ const YT = (() => {
         if (b.dataset.acao === 'enviar') {
           if (it.editavel) await salvarTudo(id);
           const custo = it.sessao || it.videoId ? '' : `\n\nVai gastar ${it.thumb ? '1.650' : '1.600'} créditos da sua cota.`;
-          if (!it.sessao && !it.videoId && !confirm(`Enviar "${it.meta.titulo}" para o YouTube?${custo}`)) return;
+          if (!it.sessao && !it.videoId && !await confirmar(`Enviar "${it.meta.titulo}" para o YouTube?${custo}`)) return;
           await api(`uploads/${id}/enfileirar`, { metodo: 'POST' });
           await carregar(true);
         }
@@ -753,7 +753,7 @@ const YT = (() => {
         if (b.dataset.acao === 'abrir') await api(`uploads/${id}/abrir`, { metodo: 'POST' });
         if (b.dataset.acao === 'thumb') { msg(alvo, '', 'Escolha a imagem na janela do Finder (pode estar atrás desta janela)…'); await api(`uploads/${id}/thumb-escolher`, { metodo: 'POST' }); msg(alvo, '', ''); await carregar(true); }
         if (b.dataset.acao === 'tirar') {
-          if (it.status !== 'pronto' && !confirm(`Tirar "${it.meta.titulo}" da fila?${it.sessao ? '\n\nO envio que já começou é perdido (os créditos gastos não voltam).' : ''}\nO arquivo do vídeo não é apagado.`)) return;
+          if (it.status !== 'pronto' && !await confirmar(`Tirar "${it.meta.titulo}" da fila?${it.sessao ? '\n\nO envio que já começou é perdido (os créditos gastos não voltam).' : ''}\nO arquivo do vídeo não é apagado.`)) return;
           await api('uploads/' + id, { metodo: 'DELETE' }); await carregar(true);
         }
         if (b.dataset.acao === 'seo') { abaEscolhida = true; irAba('seo'); S.editarPorId(it.conexaoId, it.videoId); }
@@ -848,7 +848,7 @@ const YT = (() => {
     }
     async function salvar() {
       const corpo = { conexaoId: canal, titulo: m('#yse-titulo').value, descricao: m('#yse-descricao').value, tags: tagsDe(m('#yse-tags').value), categoriaId: m('#yse-categoria').value };
-      if (!confirm('Salvar no YouTube? Gasta 51 créditos da cota (1 para reler o vídeo + 50 para salvar).')) return;
+      if (!await confirmar('Salvar no YouTube? Gasta 51 créditos da cota (1 para reler o vídeo + 50 para salvar).')) return;
       const b = m('#yse-salvar'); b.disabled = true;
       try {
         const novo = await api('seo/videos/' + editando.id, { metodo: 'PUT', corpo });
@@ -886,7 +886,7 @@ const YT = (() => {
   })();
 
   /* =================== ENGAJAMENTO (comentários e respostas) =================== */
-  // Responder custa 50 créditos e SEMPRE passa por confirm(). O Claude só escreve o rascunho no campo; quem envia é o usuário.
+  // Responder custa 50 créditos e SEMPRE passa por confirmar(). O Claude só escreve o rascunho no campo; quem envia é o usuário.
   const E = (() => {
     let canal = '', filtro = 'sem-resposta', itens = [], proxima = null, vistos = 0, sugerindo = null;
     const LIMITE = 10000;
@@ -1001,7 +1001,7 @@ const YT = (() => {
         return pedirPermissao({ message: `O canal "${c.titulo}" ainda não deu permissão para comentar.`, conexaoId: c.id, permissao: 'edicao' }, alvo, () => {});
       let restam = '';
       try { const k = await api('cota'); restam = ` (restam ${num(k.restam)})`; } catch {}
-      if (!confirm(`Enviar esta resposta para ${t.comentario.autor} no YouTube, como "${c?.titulo || 'seu canal'}"?\n\n"${texto.slice(0, 600)}${texto.length > 600 ? '…' : ''}"\n\nGasta 50 créditos da cota${restam}. Depois de enviada, ela fica pública.`)) return;
+      if (!await confirmar(`Enviar esta resposta para ${t.comentario.autor} no YouTube, como "${c?.titulo || 'seu canal'}"?\n\n"${texto.slice(0, 600)}${texto.length > 600 ? '…' : ''}"\n\nGasta 50 créditos da cota${restam}. Depois de enviada, ela fica pública.`)) return;
       const b = ed.querySelector('[data-acao="enviar"]'); b.disabled = true; b.textContent = 'Enviando…';
       try {
         const r = await api(`comentarios/${encodeURIComponent(t.id)}/responder`, { metodo: 'POST', corpo: { conexaoId: canal, texto, confirmado: true } });
@@ -1246,7 +1246,7 @@ const YT = (() => {
     async function estilo(v, botao) {
       if (!v) return;
       const longo = !v.shorts && v.duracaoS > 180;
-      if (!confirm(`Clonar o ESTILO DE EDIÇÃO de "${v.titulo}"?\n\n`
+      if (!await confirmar(`Clonar o ESTILO DE EDIÇÃO de "${v.titulo}"?\n\n`
         + `O app baixa ${longo ? 'os 2 primeiros minutos do vídeo' : 'o vídeo'} para o Importar biblioteca e o Claude estuda o jeito de editar `
         + '(ritmo, legenda, textos, zoom, transições) e cria um estilo novo para o Vídeo animado.\n\n'
         + 'É conteúdo de outra pessoa: só a forma de editar é aprendida (nada de logo, rosto, voz, música ou texto). Use o estilo nos SEUS vídeos.')) return;

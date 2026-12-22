@@ -18,17 +18,35 @@
   aponta um endereço para o PC); POST/PUT/DELETE com `Origin` de outro endereço (ou `Sec-Fetch-Site: cross-site`) = 403 (bloqueia
   site aberto no navegador mandando "Editar agora" com pedido dele). Pedido sem Origin (programa local, testes) passa.
   Rota nova não precisa fazer nada: já fica protegida. Não tirar essa trava.
-- **🧹 Limpar arquivos temporários** (botão em Meus vídeos; `interface\limpeza.mjs`): `GET /api/limpeza` mede, `POST /api/limpeza/limpar`
-  apaga de vez o que está em `trabalho\` de `projetos\*` e `exemplos\*` e que o motor refaz (pastas render-animado/render/quadros/
+- **🧹 Limpar arquivos temporários** (botão em Meus vídeos; `interface\limpeza.mjs`): `POST /api/limpeza/medir` mede por trás,
+  `GET /api/limpeza` dá o andamento e o resultado (a janela mostra a barra), `POST /api/limpeza/limpar` apaga de vez **só o que foi
+  medido**: o que está em `trabalho\` de `projetos\*` e `exemplos\*` e que o motor refaz (pastas render-animado/render/quadros/
   previa/cortes; vídeos, áudios, imagens, .ass/.log/.f32) + envios `.parcial` com mais de 6 h. Fica sempre: .json/.txt/.srt,
   fundo*, enxuto*, o que o edicao.json/pedido.json citar ("trabalho/x"), pastas fora da lista e o projeto ocupado ou mexido há
   menos de 20 min. Arquivo novo de trabalho que NÃO se refaz → pôr nas exceções do `limpeza.mjs`.
+- **Envio de arquivos** (`interface\envio.mjs`): toda rota que recebe arquivo usa `receberArquivo(req, destino)` (grava em `.parcial`, só troca
+  no fim, apaga se o envio cair). O formulário manda `arquivos: [{ tipo, nome, tamanho }]` no `POST /api/projetos` e recebe de volta o
+  `salvo` de cada um: nome repetido ganha `-2`; `video_editado.*` e `juntado.*` (nomes do programa) ganham `original-`. O
+  `/concluir` recusa (409) enquanto falta arquivo. Envio parado = cartão com **Continuar envio** (`envio.js`, `GET .../envio`); clicar de novo em
+  enviar no formulário também continua (`continuarEnvio: true`), sem mandar o que já chegou.
+- **Geração que falha ou é cancelada** (Editor e Editor de cenas): `interface\reserva.mjs` guarda os arquivos de antes em
+  `trabalho\reserva-editor\` e devolve; se o programa fechou no meio, devolve ao abrir (`voltarPendentes`).
+- **Avisos e perguntas da tela** (`interface\publico\avisos.js`): `avisar(texto)`, `await confirmar('Pergunta?\n\ndetalhes')`, `await perguntar(texto, valor)`.
+  **Nunca usar `alert`/`confirm`/`prompt`**; sem o `await`, a resposta é sempre "sim" (o teste das telas acusa).
+- **Rascunho dos formulários** (`rascunho.js`): o que está preenchido fica no localStorage e volta ao abrir; some ao enviar ou limpar.
+  Formulário novo → entrar em `TELAS`; estado fora de campo/chip com `id` → `lerRascunho()`/`porRascunho()` no módulo da tela.
+- **Aviso do sistema** (`interface\avisos-windows.mjs`): sai quando uma tarefa demorada termina ou para e a janela não está na frente
+  (`?foco=` no sinal da página). Liga/desliga na janela de acompanhar (`/api/avisos`). Tarefa demorada nova → chamar `avisarWindows` (mesmo nome
+  da versão Windows; aqui usa `notificar()` do `motor/plataforma.mjs`).
+- **Testes** (`npm test`): `interface\testes\` abre uma cópia do programa numa pasta temporária (porta, pasta de dados e projetos próprios, sem
+  Lixeira nem avisos; `apoio.mjs`) e confere envio, exclusão, limpeza, Editor, Editor de cenas e todas as telas.
 - `interface\servidor.mjs` (servidor/API) e `interface\publico\index.html` (tela). Cores da logo:
   verde **#22F23C** e preto; a logo é o `interface\logo.jpg` (o servidor aceita `logo.png/.jpg/.jpeg/.webp` em `interface\` ou na raiz).
 - Visual: **`interface\publico\tema.css`** (carregado por último; só refina as classes que já existem: vidro, brilho, rolagem
   personalizada, animações leves que desligam com "reduzir movimento") + **`tema.js`** (menu recolhível em ícones, lembrado no
   navegador; dica dos ícones; item ativo visível; paleta **Ctrl+K** "Ir para…" com todas as telas e abas do YouTube).
-  Menu lateral: logo e "Ir para…" fixos em cima, `#lateral-nav` com rolagem própria, "Modelo do Claude" sempre visível embaixo.
+  Menu lateral: logo e "Ir para…" fixos em cima, `#lateral-nav` com rolagem própria, bloco da IA embaixo (`#lateral-ia`: fechado mostra IA, modelo e uso da conta;
+  aberto, os seletores e o mostrador; lembrado).
   **Nunca pôr etiqueta "NOVO"/"novo"** em itens do menu, cartões ou botões. Item novo do menu vai dentro do `#lateral-nav` (e um apelido de busca em `APELIDOS` no tema.js). A lateral usa `overflow: clip`
   (com `hidden`, `scrollIntoView` rolava a lateral inteira e escondia a logo).
 - **Botão que ainda não pode ser usado diz o que falta**: `travarBotao(botao, 'O que falta.')` (index.html) deixa ele com cara de
@@ -45,7 +63,8 @@
   `interface\animado-rotas.mjs` + tela `CA` no ferramentas.js; detalhes na skill cortes, "Cortes de vídeo animado"), **Vídeo tutorial**, **Gravar narração** (teleprompter), **Carrossel / post**, **Thumbnail**,
   **Vídeo animado** (roteiro, voz opcional, visual, materiais opcionais, duração, música, chamada final), **Roteiro** (gerador),
   **Estilos de vídeo** (biblioteca de estilos: prévia em pé e deitada lado a lado, exemplo, usar, pedir ajuste, variação), **Importar biblioteca** (estilo novo a partir de vídeo de exemplo), Aprimorar voz, **Sons e músicas** (biblioteca de áudio: ouvir e importar), Fontes, Transições
-  , **Atualizações** (seção "Programa"; ver `.claude\docs\atualizacao.md`) e **Meus vídeos** (lista as pastas `projetos\video-*`, assiste o `video_editado.mp4`; cartão = botão principal verde na linha toda +
+  , **Atualizações** (seção "Programa"; ver `.claude\docs\atualizacao.md`) e **Meus vídeos** (lista as pastas `projetos\video-*`, assiste o `video_editado.mp4`; busca, filtros por situação/tipo e ordem; cartão = miniatura
+  (`interface\miniaturas.mjs`, guardada em `~/Library/Application Support/VolktraEditor/miniaturas`) + botão principal verde na linha toda +
   grade de 2 colunas + rodapé "📁 Abrir pasta" / "🗑 Excluir"). **Excluir** abre a janela `#m-excluir` → `DELETE /api/projetos/<id>`: a pasta
   inteira vai para a Lixeira. Projeto de cortes oferece **"Só os cortes"** (`DELETE /api/projetos/<id>/cortes`, rota própria: servidor antigo responde 404 em vez de apagar tudo): manda `cortes\` e `edicao.json` para a
   Lixeira, apaga `trabalho\cortes` e `trabalho\claude.json` e mantém o vídeo longo, `palavras.json` e as medições (energia, imagem, chat) →
@@ -107,7 +126,8 @@
   dos cartões de Meus vídeos. Os formulários Editar novo vídeo, Cortes, Tutorial e Vídeo animado ganham a barra "⭐ Perfil do canal" no topo
   (`.sel-perfil` → `pedido.perfilCanal`; escolher ajusta proporção, formato, estilo, paleta, transição, música, chamada e marca). A janela de
   ajuste mostra a caixinha "⭐ Guardar no perfil" quando o vídeo tem perfil (`guardarNoPerfil` → `aoTerminar` do editor no servidor).
-  Vídeo animado com Livre: lista "Momentos do vídeo" (`pedido.momentos`).
+  Vídeo animado com Livre: lista "Momentos do vídeo" (`pedido.momentos`). O formulário do Vídeo animado mostra só o essencial; transição,
+  cores, personagem, detalhes e webcam ficam em **Mais opções** (classe `so-mais`; fechado, o botão resume o que está escolhido).
 - **Menu Importar biblioteca** (`interface\biblioteca.mjs`): o usuário anexa vídeo(s) de exemplo → `projetos\estilo-<nome>\`
   (vídeos + `pedido.json` com `tipo: "estilo"`, `observacoes`) → o mesmo motor do "Editar agora" (`criarEditor(..., { prefixo: 'estilo-',
   saida: 'exemplo.mp4', prompt: promptEstilo })`) manda o Claude estudar quadro a quadro (`folha.mjs --pasta estilo-X --de <vídeo>`),

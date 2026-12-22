@@ -10,12 +10,16 @@
 //   POST /api/projetos/<id>/cenas/aplicar          { cenas, carimbos, sons } → grava e gera o vídeo — job
 //   GET  /api/projetos/<id>/cenas/job              andamento ({ tipo, rodando, etapa, erro, pronto, arquivo })
 //   GET  /api/projetos/<id>/cenas/arquivo?n=...    imagem/vídeo de prévia (só de trabalho\, só quadro-*.jpg e previa-10s.mp4)
+//   POST /api/projetos/<id>/cenas/cancelar         para a prévia ou a geração
+// Geração que falhou ou foi cancelada = o edicao.json volta ao que era (interface\reserva.mjs); a tela continua com as mudanças.
 // As mudanças ficam em trabalho\edicao-editor.json (o animado.mjs aceita --config) até o usuário aplicar.
 // =====================================================================================
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { WINDOWS, matarArvore } from '../motor/plataforma.mjs';
+import { avisarWindows, tituloDo } from './avisos-windows.mjs';
+import { guardar, marcar, voltar, descartar } from './reserva.mjs';
 
 const lerJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
 const ARQ_RASCUNHO = 'trabalho/edicao-editor.json';
@@ -100,7 +104,7 @@ export function criarEditorCenas({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, 
     if (ocupadoPeloClaude(id)) throw new Error('O Claude está editando esse vídeo agora. Espere terminar.');
   }
   function novoJob(id, tipo) {
-    const j = { tipo, rodando: true, etapa: 'Começando…', erro: null, pronto: false, arquivo: null, proc: null, inicio: Date.now() };
+    const j = { tipo, rodando: true, etapa: 'Começando…', erro: null, pronto: false, arquivo: null, proc: null, cancelado: false, inicio: Date.now() };
     jobs.set(id, j);
     return j;
   }
@@ -125,7 +129,7 @@ export function criarEditorCenas({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, 
     const r = await rodar(P, ['--config', ARQ_RASCUNHO, '--t', String(t)], () => {}, (p) => (j.proc = p));
     j.rodando = false; j.proc = null;
     const arq = `quadro-${t}.jpg`;
-    if (r.codigo !== 0 || !fs.existsSync(path.join(P, 'trabalho', arq))) { j.erro = erroDe(r.saida); throw new Error(j.erro); }
+    if (r.codigo !== 0 || !fs.existsSync(path.join(P, 'trabalho', arq))) { j.erro = j.cancelado ? 'Cancelado' : erroDe(r.saida); throw new Error(j.erro); }
     j.pronto = true; j.arquivo = arq;
     return { arquivo: `/api/projetos/${id}/cenas/arquivo?n=${encodeURIComponent(arq)}&v=${Date.now()}` };
   }
@@ -140,7 +144,7 @@ export function criarEditorCenas({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, 
     (async () => {
       const r = await rodar(P, ['--config', ARQ_RASCUNHO, '--trecho', `${de}-${ate}`, '--saida', 'trabalho/previa-10s-mudo.mp4'], (l) => andamento(j, l), (p) => (j.proc = p));
       j.proc = null;
-      if (r.codigo !== 0 || !fs.existsSync(mudo)) { j.rodando = false; j.erro = erroDe(r.saida); return; }
+      if (j.cancelado || r.codigo !== 0 || !fs.existsSync(mudo)) { j.rodando = false; j.erro = j.cancelado ? 'Cancelado' : erroDe(r.saida); return; }
       // a narração junto (a música e os efeitos só entram no vídeo de verdade)
       const narr = novo.narracao && path.join(P, novo.narracao), ini = novo.narracao ? (novo.narracaoInicio ?? 0.25) : 0;
       try { fs.rmSync(final, { force: true }); } catch { }
@@ -162,25 +166,27 @@ export function criarEditorCenas({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, 
     const novo = comMudancas(cfg, d);
     // guarda a versão de antes (dá para voltar à mão) e grava
     try { fs.mkdirSync(path.join(P, 'trabalho'), { recursive: true }); fs.writeFileSync(path.join(P, 'trabalho', 'edicao-antes-do-editor.json'), JSON.stringify(cfg, null, 1)); } catch { }
+    guardar(P, ['edicao.json', 'legenda.srt', 'trabalho/edicao-final.json']);
     fs.writeFileSync(path.join(P, 'edicao.json'), JSON.stringify(novo, null, 1));
+    marcar(P);
     const j = novoJob(id, 'aplicar');
     (async () => {
       const r = await rodar(P, [], (l) => andamento(j, l), (p) => (j.proc = p));
-      j.proc = null; j.rodando = false;
-      if (r.codigo !== 0) { j.erro = erroDe(r.saida); log(`Editor de cenas ${id}: falhou`); return; }
-      j.pronto = true; j.etapa = `Pronto em ${Math.round((Date.now() - j.inicio) / 1000)} s`; log(`Editor de cenas ${id}: vídeo gerado`);
+      j.proc = null;
+      if (r.codigo !== 0) { voltar(P); j.erro = j.cancelado ? 'Cancelado' : erroDe(r.saida); j.rodando = false; if (!j.cancelado) avisarWindows(`Não deu para gerar: ${tituloDo(P)}`, j.erro); log(`Editor de cenas ${id}: ${j.cancelado ? 'cancelado' : 'falhou'}`); return; }
+      descartar(P); j.cancelado = false; j.rodando = false; j.pronto = true; j.etapa = `Pronto em ${Math.round((Date.now() - j.inicio) / 1000)} s`; avisarWindows(`Vídeo pronto: ${tituloDo(P)}`, 'As mudanças do Editor de cenas foram aplicadas.'); log(`Editor de cenas ${id}: vídeo gerado`);
     })();
     return estadoJob(id);
   }
   function cancelar(id) {
     const j = jobs.get(id);
     if (!j?.rodando || !j.proc) return { ok: false };
-    matarArvore(j.proc);
-    j.rodando = false; j.erro = 'Cancelado'; return { ok: true };
+    // "rodando" só acaba quando o programa fechou de verdade (aí o edicao.json já voltou): quem decide é o fim do processo
+    j.cancelado = true; j.etapa = 'Cancelando'; matarArvore(j.proc); return { ok: true };
   }
   function estadoJob(id) {
     const j = jobs.get(id);
-    return j ? { tipo: j.tipo, rodando: j.rodando, etapa: j.etapa, erro: j.erro, pronto: j.pronto, segundos: Math.round((Date.now() - j.inicio) / 1000),
+    return j ? { tipo: j.tipo, rodando: j.rodando, etapa: j.etapa, erro: j.erro, pronto: j.pronto, cancelado: j.cancelado, segundos: Math.round((Date.now() - j.inicio) / 1000),
       arquivo: j.arquivo ? `/api/projetos/${id}/cenas/arquivo?n=${encodeURIComponent(j.arquivo)}&v=${j.inicio}` : null } : null;
   }
 
