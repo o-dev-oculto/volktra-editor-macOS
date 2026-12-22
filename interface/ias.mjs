@@ -21,13 +21,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 // também põe ~/.local/bin no PATH (Mac: e o Homebrew): é onde os instaladores oficiais de Claude Code e Antigravity põem o comando,
 // e onde o instalador põe Codex e Gemini CLI (npm install -g --prefix ~/.local, sem sudo)
-import { WINDOWS, matarArvore, atalho } from '../motor/plataforma.mjs';
+import { WINDOWS, matarArvore, somarAoPath, PASTA_CLAUDE } from '../motor/plataforma.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Pastas onde os instaladores oficiais põem cada IA. Logo depois de instalar, o programa (e o .command) que já estava aberto ainda
 // não enxerga a pasta nova no PATH ("não é reconhecido"): acrescenta aqui, só para este processo e os que ele abre.
-if (WINDOWS) {
+/** acrescenta ao PATH deste processo as pastas que existirem agora (chamado de novo depois de instalar uma IA pela tela) */
+export function somarPastasIA() {
+  if (!WINDOWS) return somarAoPath(PASTA_CLAUDE); // Mac/Linux: tudo em ~/.local/bin (a pasta pode ter nascido agora)
   const L = process.env.LOCALAPPDATA, R = process.env.APPDATA, U = process.env.USERPROFILE;
   const pastas = [
     U && path.join(U, '.local', 'bin'),   // Claude Code (claude.exe)
@@ -38,6 +40,7 @@ if (WINDOWS) {
   const faltam = pastas.filter((d) => !tem.has(path.resolve(d).toLowerCase()));
   if (faltam.length) process.env.PATH = `${process.env.PATH || ''};${faltam.join(';')}`;
 }
+somarPastasIA();
 const ARQ = path.join(RAIZ, 'projetos', 'claude-escolha.json');
 const MODELO_OK = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/; // vai na linha de comando: nada de espaço, aspas ou &|<>
 const aspas = (t) => `"${String(t).replace(/"/g, '')}"`;  // argumento com espaço (spawn com shell: true; vale no cmd e no sh)
@@ -51,6 +54,18 @@ function rodarCurto(cmd, args, timeout = 20_000) {
   const r = spawnSync(cmd, args, { shell: true, encoding: 'utf8', windowsHide: true, timeout });
   return { ok: r.status === 0, saida: `${r.stdout || ''}\n${r.stderr || ''}`.trim(), stdout: String(r.stdout || '') };
 }
+/** o mesmo, sem travar o programa enquanto espera (a tela Assistentes de IA pergunta às quatro de uma vez) */
+function rodarCurtoAsync(cmd, args, timeout = 20_000) {
+  return new Promise((ok) => {
+    let out = '', err = '', feito = false;
+    const p = spawn(cmd, args, { shell: true, windowsHide: true, detached: !WINDOWS, stdio: ['ignore', 'pipe', 'pipe'] });
+    const fim = (certo) => { if (feito) return; feito = true; clearTimeout(t); ok({ ok: certo, saida: `${out}\n${err}`.trim(), stdout: out }); };
+    const t = setTimeout(() => { pararIA(p); fim(false); }, timeout);
+    p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
+    p.stdout.on('data', (b) => { out += b; }); p.stderr.on('data', (b) => { err += b; });
+    p.on('error', () => fim(false)); p.on('close', (c) => fim(c === 0));
+  });
+}
 /** a IA está instalada? (cache: 10 min se achou, 1 min se não achou) → { ok, versao } */
 export function versaoIA(id) {
   const A = ADAPTADORES[id]; if (!A) return { ok: false, versao: '' };
@@ -58,6 +73,9 @@ export function versaoIA(id) {
   if (c && Date.now() - c.em < (c.ok ? 600_000 : 60_000)) return c;
   let r = { ok: false, saida: '' };
   for (const args of A.versao) { r = rodarCurto(A.comando, args); if (r.ok && r.saida) break; }
+  return guardarVersao(id, r);
+}
+function guardarVersao(id, r) {
   const v = { em: Date.now(), ok: r.ok && !!r.saida, versao: r.ok ? (r.saida.match(/\d+\.\d+[\w.\-]*/)?.[0] || r.saida.split('\n')[0].slice(0, 60)) : '' };
   cacheVersao.set(id, v);
   return v;
@@ -66,13 +84,32 @@ export const iaInstalada = (id) => versaoIA(id).ok;
 /** está conectada à conta? true / false / null (não dá para saber). Cache de 2 min (false: 20 s, para ver logo depois de entrar). */
 const cacheConta = new Map();
 export function conectadoIA(id, { semCache = false } = {}) {
-  const A = ADAPTADORES[id]; if (!A?.conectado || !iaInstalada(id)) return null;
+  const A = ADAPTADORES[id]; if (!A?.lerConta || !iaInstalada(id)) return null;
   const c = cacheConta.get(id);
   if (!semCache && c && Date.now() - c.em < (c.v === false ? 20_000 : 120_000)) return c.v;
-  let v = null; try { v = A.conectado(); } catch {}
+  let v = null; try { v = A.lerConta(A.statusConta ? rodarCurto(A.comando, A.statusConta) : null); } catch {}
   cacheConta.set(id, { em: Date.now(), v });
   return v;
 }
+/** pergunta de novo, sem travar: instalada? conectada? → { instalado, versao, conectado } (atualiza os caches de cima) */
+export async function conferirIA(id, { soConta = false } = {}) {
+  const A = ADAPTADORES[id];
+  let v = cacheVersao.get(id);
+  if (!soConta || !v?.ok) { let r = { ok: false, saida: '' }; for (const args of A.versao) { r = await rodarCurtoAsync(A.comando, args); if (r.ok && r.saida) break; } v = guardarVersao(id, r); }
+  let conectado = null;
+  if (v.ok) { try { conectado = A.lerConta(A.statusConta ? await rodarCurtoAsync(A.comando, A.statusConta) : null); } catch {} cacheConta.set(id, { em: Date.now(), v: conectado }); }
+  return { instalado: v.ok, versao: v.versao, conectado };
+}
+/** instalou, atualizou ou trocou de conta: esquece o que sabia dessa IA */
+export function esquecerIA(id) {
+  for (const c of [cacheVersao, cacheConta, cacheModelos, cacheCota]) c.delete(id);
+  for (const k of [...cacheAjuda.keys()]) if (k.startsWith(`${id} `)) cacheAjuda.delete(k);
+}
+/** chave da API do Gemini guardada no cofre (interface\contas-ia.mjs): só o Gemini CLI recebe, nunca as outras IAs */
+let chaveGemini = '';
+export const usarChaveGemini = (chave) => { chaveGemini = String(chave || ''); cacheConta.delete('gemini'); };
+export const temChaveGemini = () => !!chaveGemini;
+const ambiente = (ia) => ({ ...process.env, ...(ia === 'gemini' && chaveGemini ? { GEMINI_API_KEY: chaveGemini } : {}) });
 /** o comando que o usuário digita para entrar na conta (Claude Code antigo não tem "claude auth") */
 export const comandoEntrar = (id) => { const A = adaptador(id); return A.temEntrar && iaInstalada(id) && !A.temEntrar() ? A.entrarAntigo : A.entrar; };
 /** o "--help" do programa (ou de um subcomando dele) mostra essa opção? */
@@ -131,7 +168,8 @@ const ADAPTADORES = {
     entrar: 'claude auth login', // Claude Code antigo (sem "auth"): só "claude", que pede para entrar ao abrir (ver comandoEntrar)
     entrarAntigo: 'claude',
     temEntrar: () => temOpcao('claude', [], 'auth'),
-    conectado: () => { const r = rodarCurto('claude', ['auth', 'status']); return /"loggedIn"\s*:\s*true/.test(r.saida) ? true : /"loggedIn"\s*:\s*false/.test(r.saida) ? false : null; },
+    statusConta: ['auth', 'status'], sair: 'auth logout', atualizar: 'claude update', pedeCodigo: true,
+    lerConta: (r) => { return /"loggedIn"\s*:\s*true/.test(r.saida) ? true : /"loggedIn"\s*:\s*false/.test(r.saida) ? false : null; },
     modelos: { '': 'Padrão da conta', fable: 'Fable', opus: 'Opus — mais caprichado', sonnet: 'Sonnet — equilíbrio', haiku: 'Haiku — mais rápido, gasta menos' },
     esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' },
     esforcoOk: () => temOpcao('claude', [], '--effort'),
@@ -178,7 +216,8 @@ const ADAPTADORES = {
     conta: 'conta ChatGPT (Plus, Pro, Business...) ou chave da API da OpenAI',
     instalar: NPM_G('@openai/codex'),
     entrar: 'codex login',
-    conectado: () => rodarCurto('codex', ['login', 'status']).ok, // 0 = tem credencial guardada
+    statusConta: ['login', 'status'], lerConta: (r) => r.ok, // 0 = tem credencial guardada
+    sair: 'logout', atualizar: NPM_G('@openai/codex@latest'), emTeste: true,
     modelos: { '': 'Padrão da conta' },
     modelosDoPrograma: () => listarModelos('codex', ['debug', 'models']),
     esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto' },
@@ -217,7 +256,8 @@ const ADAPTADORES = {
     conta: 'conta Google (plano do Antigravity) ou chave da API do Gemini',
     instalar: INSTALADOR('https://antigravity.google/cli/install.ps1', 'https://antigravity.google/cli/install.sh'),
     entrar: 'agy login',
-    conectado: () => rodarCurto('agy', ['login', '--status']).ok, // 0 = conectado, 1 = não
+    statusConta: ['login', '--status'], lerConta: (r) => r.ok, // 0 = conectado, 1 = não
+    sair: 'logout', atualizar: 'agy update', entrarComCodigo: 'agy login --no-browser',
     modelos: { '': 'Padrão da conta' },
     modelosDoPrograma: () => listarModelos('antigravity', ['models']),
     esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' },
@@ -261,7 +301,8 @@ const ADAPTADORES = {
     instalar: NPM_G('@google/gemini-cli'),
     entrar: 'gemini', // não tem comando de login: abre e pede para entrar (depois /quit)
     // sem comando de status: login do Google guardado em ~/.gemini/oauth_creds.json, ou chave da API no ambiente
-    conectado: () => fs.existsSync(path.join(os.homedir(), '.gemini', 'oauth_creds.json')) || !!process.env.GEMINI_API_KEY || null,
+    lerConta: () => temChaveGemini() || !!process.env.GEMINI_API_KEY || fs.existsSync(path.join(os.homedir(), '.gemini', 'oauth_creds.json')) || null,
+    atualizar: NPM_G('@google/gemini-cli@latest'), porChave: true, emTeste: true,
     modelos: { '': 'Automático (padrão)', pro: 'Pro — mais caprichado', flash: 'Flash — mais rápido', 'flash-lite': 'Flash-Lite — o mais rápido, gasta menos' },
     esforcos: { '': 'Padrão do modelo' },
     esforcoOk: () => false,
@@ -366,12 +407,14 @@ export function traduzirErroIA(ia, txt) {
   // Antigravity grátis: o Google pede para confirmar a conta (telefone/idade) antes de liberar o plano pessoal
   if (/verification is required|verify your account/i.test(t))
     return `O Google pediu para confirmar a sua conta antes de liberar o ${A.nome}. Abra um terminal, digite  ${comandoEntrar(ia)} , abra o link de confirmação que aparecer (ou entre em myaccount.google.com), confirme e rode o comando de novo. Se não der, use outra conta Google pessoal.`;
+  if (A.porChave && /auth method|api.?key|\b40[013]\b/i.test(t))
+    return `O ${A.nome} não aceitou a chave da API (falta, está errada ou foi apagada no Google). Abra o menu "Assistentes de IA", apague a chave guardada e cole uma nova.`;
   if (/not logged in|\/login|authenticat|unauthori[sz]ed|invalid api key|oauth|sign ?in|login required|\b401\b/i.test(t))
-    return `O ${A.nome} não está conectado à sua conta. Abra um terminal na pasta do VolktraEditor, digite  ${comandoEntrar(ia)}  e entre com a sua ${A.conta}. Depois tente de novo.`;
+    return `O ${A.nome} não está conectado à sua conta. Abra o menu "Assistentes de IA", clique em "Entrar na conta" e entre com a sua ${A.conta}. Depois tente de novo.`;
   if (/usage limit|rate limit|limit reached|hit your (\w+ )?limit|limit[^\n]{0,40}resets|out of (extra )?usage|credit balance is too low|quota|overloaded|resource.?exhausted|\b429\b/i.test(t))
     return `O limite de uso da sua conta (${A.nome}) acabou por agora, ou o serviço está ocupado. Espere um pouco e tente de novo.`;
   if (/ENOENT|not recognized|não é reconhecido|command not found|: not found/i.test(t))
-    return `Não encontrei o ${A.nome} neste computador. Rode o "${atalho('Instalar')}" e escolha essa IA (ou escolha outra no menu lateral).`;
+    return `Não encontrei o ${A.nome} neste computador. Abra o menu "Assistentes de IA" e clique em "Instalar" (ou use outra IA).`;
   return t.slice(0, 600);
 }
 
@@ -490,7 +533,7 @@ export async function usoIA(ia = escolha().ia) {
 export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esforco = '', sessao = '', aoEvento = () => {} }) {
   const A = adaptador(ia);
   const texto = (A.preambulo && modo === 'agente' && !sessao ? PREAMBULO_OUTRAS(A.nome) : '') + prompt;
-  const proc = spawn(A.comando, A.args(modo, { modelo, esforco, sessao: A.retoma ? sessao : '' }), { cwd, shell: true, windowsHide: true, detached: !WINDOWS, env: { ...process.env } }); // Mac/Linux: grupo próprio, para o parar encerrar tudo
+  const proc = spawn(A.comando, A.args(modo, { modelo, esforco, sessao: A.retoma ? sessao : '' }), { cwd, shell: true, windowsHide: true, detached: !WINDOWS, env: ambiente(ia) }); // Mac/Linux: grupo próprio, para o parar encerrar tudo
   const s = {};
   let resto = '', stderr = '', buffer = '', ultimo = '', final = null, tokens = tk();
   const erros = [];

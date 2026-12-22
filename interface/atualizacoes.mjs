@@ -1,16 +1,15 @@
 // VolktraEditor — tela "Atualizações" (rotas /api/atualizacao/*). O trabalho pesado fica no motor\atualizar.mjs.
 //
 // Fluxo: conferir no GitHub (1x por dia sozinho, ou no botão; ver motor\atualizar.mjs) ou escolher o .zip → "preparar" (extrai e confere, nada muda)
-// → "Atualizar agora": o servidor abre uma janela mostrando o andamento (node motor\atualizar.mjs --aplicar --esperar <pid>
-// --reabrir) e FECHA; ela aplica, roda o npm ci se as bibliotecas mudaram e abre o programa de novo.
+// → "Atualizar agora": o servidor chama a oficina (motor\oficina.mjs --fazer atualizar) e FECHA; ela mostra as etapas na mesma
+// janela, aplica, instala as bibliotecas se mudaram e abre o programa de novo.
 // Arquivos que este computador tinha mudado (estilos criados pelo usuário) → projetos\atualizacao-<id>\ e o botão
 // "Trazer minhas mudanças de volta" chama o Claude (mesmo motor do "Editar agora", prefixo atualizacao-).
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import * as AT from '../motor/atualizar.mjs';
 import { criarEditor } from './edicao-claude.mjs';
-import { WINDOWS, MAC } from '../motor/plataforma.mjs';
+import { chamarOficina } from './saude.mjs';
 
 const UM_DIA = 24 * 3600_000;
 
@@ -72,7 +71,7 @@ export function criarAtualizacoes({ RAIZ, lerCorpo, json, sessaoOk, trabalhoRoda
     const versaoMescla = ultima?.pastaMescla && ultima.para === instalada ? (ultima.idMescla || ultima.para) : null;
     const ed = versaoMescla ? mescla.estado(versaoMescla) : null;
     const relatorio = versaoMescla ? (() => { try { return fs.readFileSync(path.join(RAIZ, ultima.pastaMescla, 'mesclado.md'), 'utf8'); } catch { return null; } })() : null;
-    return { instalada, online, preparada: AT.preparada(), baixando, ultima, mescla: versaoMescla ? { versao: versaoMescla, estado: ed, relatorio } : null };
+    return { instalada, voltar: AT.podeVoltar(RAIZ), online, preparada: AT.preparada(), baixando, ultima, mescla: versaoMescla ? { versao: versaoMescla, estado: ed, relatorio } : null };
   }
 
   async function tratar(req, res, url) {
@@ -120,21 +119,22 @@ export function criarAtualizacoes({ RAIZ, lerCorpo, json, sessaoOk, trabalhoRoda
         const ocupado = trabalhoRodando() || (mescla.ocupado() ? 'o Claude está trazendo suas mudanças de volta' : null);
         if (ocupado) { json(res, 409, { erro: `Agora não dá: ${ocupado}. Espere terminar e tente de novo.` }); return true; }
         AT.marcarParaAplicar();
-        const script = path.join(RAIZ, 'motor', 'atualizar.mjs');
-        if (WINDOWS) {
-          const linha = `/d /s /c "start "Atualizando o VolktraEditor" "${process.execPath}" "${script}" --aplicar --esperar ${process.pid} --reabrir"`;
-          spawn('cmd.exe', [linha], { cwd: RAIZ, detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true }).unref();
-        } else {
-          // Mac/Linux: o andamento vai para um arquivo (atualizacao.log) e, no Mac, aparece numa janela do Terminal
-          const arqLog = path.join(AT.PASTA_APP, 'atualizacao.log');
-          fs.mkdirSync(AT.PASTA_APP, { recursive: true });
-          const fd = fs.openSync(arqLog, 'w');
-          spawn(process.execPath, [script, '--aplicar', '--esperar', String(process.pid), '--reabrir'], { cwd: RAIZ, detached: true, stdio: ['ignore', fd, fd] }).unref();
-          if (MAC) spawn('osascript', ['-e', `tell application "Terminal" to do script "tail -n +1 -f " & quoted form of "${arqLog.replace(/"/g, '\\"')}"`], { detached: true, stdio: 'ignore' }).unref();
-        }
         log('Atualização confirmada: fechando para aplicar.');
         json(res, 200, { ok: true });
-        setTimeout(() => process.exit(0), 800);
+        chamarOficina(RAIZ, 'atualizar');
+        return true;
+      }
+
+      // voltar para a versão de antes da última atualização (rota própria: servidor antigo responde 404)
+      if (rota === '/api/atualizacao/voltar' && req.method === 'POST') {
+        const d = JSON.parse((await lerCorpo(req, 10_000)) || '{}');
+        if (d.confirmado !== true) { json(res, 400, { erro: 'Confirme a volta.' }); return true; }
+        if (!AT.podeVoltar(RAIZ)) { json(res, 400, { erro: 'Não dá para voltar: a cópia da versão anterior não está mais neste computador.' }); return true; }
+        const ocupado = trabalhoRodando() || (mescla.ocupado() ? 'o Claude está trazendo suas mudanças de volta' : null);
+        if (ocupado) { json(res, 409, { erro: `Agora não dá: ${ocupado}. Espere terminar e tente de novo.` }); return true; }
+        log('Volta de versão confirmada: fechando.');
+        json(res, 200, { ok: true });
+        chamarOficina(RAIZ, 'voltar');
         return true;
       }
 

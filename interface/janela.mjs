@@ -77,6 +77,7 @@ export function garantirIcone({ RAIZ, ffmpeg }) {
 
 /** atalho "VolktraEditor" na Mesa/Área de Trabalho. Devolve o caminho criado ou null. */
 export function criarAtalho({ RAIZ, ico, png }) {
+  if (process.env.VOLKTRA_SEM_ATALHO === '1') return null; // testes numa cópia do programa
   if (MAC) return criarAppMac({ RAIZ, png });
   if (LINUX) return criarDesktopLinux({ RAIZ, png });
   if (!WINDOWS) return null;

@@ -5,12 +5,18 @@ COMO COMECAR
   1. De dois cliques em "Instalar VolktraEditor.command" (so na primeira vez).
      Se o Mac disser que "nao pode ser aberto": botao direito > Abrir > Abrir
      (so na primeira vez de cada arquivo .command).
+     No fim o programa abre e ajuda a escolher a IA e entrar na sua conta.
   2. De dois cliques no "VolktraEditor" da Mesa (ou em
      "Abrir VolktraEditor.command"). O programa abre numa janela propria.
      Para fechar, e so fechar a janela. Se tiver um video sendo editado ou um
      upload em andamento, ele termina em segundo plano antes de fechar.
      Se der algum problema ao abrir, o registro fica em
      ~/Library/Application Support/VolktraEditor/servidor.log
+
+ALGO NAO FUNCIONA?
+  Menu "Saude do programa" > "Consertar o VolktraEditor". Ele fecha, reinstala
+  as bibliotecas, confere tudo e abre de novo. Seus videos nao sao mexidos.
+  Se o programa nem abre, rode o "Instalar VolktraEditor.command" de novo.
 
 ATUALIZAR (versao nova)
   Seus videos, projetos, sons, fontes e marcas NAO sao mexidos.

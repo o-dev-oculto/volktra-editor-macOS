@@ -33,6 +33,8 @@ import { criarEditorCenas } from './editor-cenas.mjs';
 import { criarMidia } from './midia.mjs';
 import { criarCenasUsuario } from './cenas-usuario.mjs';
 import { criarAtualizacoes } from './atualizacoes.mjs';
+import { criarSaude } from './saude.mjs';
+import { criarContasIA } from './contas-ia.mjs';
 import { temPremium, infoKit, PASTA_PREMIUM, sincronizarFontes, listarJsonKit, lerJsonKit } from '../motor/premium.mjs';
 import { planejarLimpeza, limpar as limparTemporarios } from './limpeza.mjs';
 
@@ -58,7 +60,8 @@ if (MODO_JANELA && !ARGS.includes('--filho') && !ARGS.includes('--console')) {
   for (let i = 0; i < 80; i++) {
     await new Promise((ok) => setTimeout(ok, 500));
     try { if ((await fetch(`http://127.0.0.1:${porta}/api/info`)).ok) process.exit(0); } catch {}
-    if (filho.exitCode !== null && filho.exitCode !== 0) break;
+    if (filho.exitCode === 0) process.exit(0); // o endereço já era de outro VolktraEditor (ou da oficina, no meio de um conserto)
+    if (filho.exitCode !== null) break;
   }
   console.log('\n  O VolktraEditor não conseguiu abrir. Últimas linhas do registro (' + arqLog + '):\n');
   try { console.log(fs.readFileSync(arqLog, 'utf8').split('\n').slice(-25).join('\n')); } catch {}
@@ -127,9 +130,13 @@ await visuais();
 const PORTA = Number(process.env.PORTA || 4600);
 // área YouTube (APIs oficiais do Google; dados em %APPDATA%\VolktraEditor\youtube) — interface\youtube\
 const youtube = await criarModuloYouTube({ porta: PORTA, lerCorpo, json });
+const sessaoOk = (req) => hostLocal(req, PORTA) && req.headers['x-volktra-sessao'] === SESSAO;
 // tela "Atualizações" (motoratualizar.mjs): conferir/baixar/aplicar a versão nova e o Claude trazer de volta as mudanças do usuário
 const atualizacoes = criarAtualizacoes({ RAIZ, lerCorpo, json, trabalhoRodando: () => trabalhoRodando(), log: (...a) => console.log(...a),
-  sessaoOk: (req) => hostLocal(req, PORTA) && req.headers['x-volktra-sessao'] === SESSAO });
+  sessaoOk });
+// telas "Saúde do programa" (consertar, relatório, boas-vindas) e "Assistentes de IA" (instalar, entrar, testar)
+const saude = criarSaude({ RAIZ, PROJETOS, lerCorpo, json, sessaoOk, trabalhoRodando: () => trabalhoRodando(), log: (...a) => console.log(...a) });
+const contasIA = criarContasIA({ lerCorpo, json, sessaoOk, trabalhoRodando: () => trabalhoRodando(), log: (...a) => console.log(...a) });
 
 const TIPOS = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -446,6 +453,8 @@ try { garantirIcone({ RAIZ, ffmpeg: ffmpeg() }); } catch {}
 function trabalhoRodando() {
   if (editor.ocupado() || criadorEstilos.ocupado() || perfis.ocupado()) return 'tem edição do Claude rodando';
   if (atualizacoes?.ocupado()) return 'tem atualização sendo baixada ou mesclada';
+  if (saude?.ocupado()) return 'o programa está baixando ou corrigindo uma parte dele';
+  if (contasIA?.ocupado()) return 'tem uma IA sendo instalada ou atualizada';
   if (vozesOcupadas.size) return 'tem voz sendo aprimorada';
   if ([...downloads.values(), ...baixandoEstilo.values()].some((d) => d.status === 'baixando')) return 'tem vídeo sendo baixado';
   if (aoVivo?.ocupado()) return 'tem live sendo gravada';
@@ -553,6 +562,8 @@ const servidor = http.createServer(async (req, res) => {
     if (await youtube.tratar(req, res, url)) return;
     // tela Atualizações: /api/atualizacao/*
     if (await atualizacoes.tratar(req, res, url)) return;
+    // telas Saúde do programa e Assistentes de IA: /api/saude/*, /api/oficina, /api/boas-vindas, /api/ias/*
+    if (await saude.tratar(req, res, url) || await contasIA.tratar(req, res, url)) return;
 
     // página principal com o token de sessão da API local do YouTube embutido (só para quem abriu por localhost)
     if ((rota === '/' || rota === '/index.html') && req.method === 'GET') {

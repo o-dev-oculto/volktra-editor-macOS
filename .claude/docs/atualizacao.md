@@ -25,16 +25,22 @@ módulo `AT` no `ferramentas.js`). Dados em `~/Library/Application Support/Volkt
   separa os dados; `VOLKTRA_REPO_ATUALIZACAO` / `VOLKTRA_GIT_ATUALIZACAO` trocam o repositório.
 
 ## Como o cliente atualiza
-- **Pela tela**: o servidor confere 1x por dia (15 s depois de abrir) o GitHub; atualização = ponto vermelho no menu. "Baixar" →
+- **Pela tela**: o servidor confere 1x por dia (15 s depois de abrir) o GitHub; atualização = ponto vermelho no menu. "Atualizar agora" →
   **prepara** (git: busca os commits; .zip: baixa, extrai em `atualizacao\novo\` e compara; nada muda ainda).
-  "Tenho o arquivo .zip" = o mesmo com um pacote `VolktraEditor-x.y.z.zip`. **"Atualizar agora"** (recusa se tem trabalho rodando) grava
-  `aplicar.json`, roda `atualizar.mjs --aplicar --esperar <pid> --reabrir` separado (andamento em `atualizacao.log`, mostrado numa janela do Terminal) e o servidor fecha; ele
-  aplica, roda o `npm ci` só se as bibliotecas mudaram (o package-lock é comparado **sem** o número de versão) e abre o programa de novo.
+  "Tenho o arquivo .zip" = o mesmo com um pacote `VolktraEditor-x.y.z.zip`. **"Atualizar agora"** é um clique só: baixa, prepara e aplica (recusa se tem trabalho rodando). Grava
+  `aplicar.json`, chama a oficina (`motor\oficina.mjs --fazer atualizar`, ver `instalacao.md`) e o servidor fecha; as etapas aparecem na mesma
+  janela. Ela aplica, reinstala as bibliotecas só se as bibliotecas mudaram (o package-lock é comparado **sem** o número de versão) e abre o programa de novo.
 - **`Atualizar VolktraEditor.command`** (`--assistente`): rodando na pasta instalada, confere no GitHub, mostra o que mudou e atualiza
   (ou pede um .zip). Rodando num pacote NOVO extraído (sem `node_modules`), pergunta onde está a instalação antiga e atualiza ela.
 - `Abrir VolktraEditor.command` aplica antes de abrir se sobrou `aplicar.json` ou `aplicando.json`.
 - Os `.command` rodam tudo dentro de `{ … }`: o bash lê o bloco inteiro antes, então a atualização pode trocar o próprio arquivo.
 - **Versão Mac**: busca no repositório do Mac (`REPO` no `motor/atualizar.mjs`). Depois de aplicar um .zip, devolve a permissão de executável aos `.command`.
+
+- **"Voltar para a versão X"** (`POST /api/atualizacao/voltar` → `atualizar.mjs --voltar`): desfaz a última atualização. O `ultima.json` guarda
+  `voltar` (git: o commit de antes; .zip: a pasta de backup e a lista de arquivos). O que o usuário tinha mudado antes volta do jeito dele; o que
+  mudou depois fica em `projetos\\atualizacao-…\\seu`. Só aparece se `podeVoltar()` (a cópia existe e a pasta não mudou de versão), e só
+  para atualizações aplicadas por uma versão mais nova que a 2.1.0.
+- Atualização que falhou não tenta de novo sozinha a cada abertura (o `aplicar.json` é apagado): fica o botão.
 
 ## O que não pode estragar
 - Nunca toca em (`protegido()`): `projetos\`, `sons\`, `modelos-voz\`, `node_modules\`, pastas `trabalho\`, `motor\instalacao.json`,

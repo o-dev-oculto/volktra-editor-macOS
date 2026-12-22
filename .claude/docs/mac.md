@@ -42,7 +42,9 @@ Rodar este roteiro num Mac (de preferência um com chip Apple e outro Intel) e a
 6. Área YouTube: cadastrar credenciais (o macOS pede para liberar o acesso ao Chaveiro na 1ª vez), escolher vídeos pela janela
    do Finder, "mostrar no Finder".
 7. Banco de mídia (chave Pexels no Chaveiro), Cortes de live (yt-dlp_macos baixa sozinho), Gravar narração (permissão de microfone).
-8. Atualizações: "Atualizar agora" (abre o Terminal com o andamento e reabre o programa) e o `Atualizar VolktraEditor.command`.
+8. Atualizações: "Atualizar agora" (as etapas aparecem na mesma janela), "Voltar para a versão anterior", o botão "Consertar" e o `Atualizar VolktraEditor.command`.
+9. Assistentes de IA: instalar (vai para `~/.local/bin`), entrar na conta de cada uma (a página abre sozinha), Testar, Cancelar no meio (não pode
+   sobrar processo) e a chave do Gemini (Chaveiro). Boas-vindas numa pasta nova, com o download dos modelos de fala.
 
 ## Conhecido / a fazer
 - **Repositório de atualização**: `REPO` no `motor/atualizar.mjs` = `o-dev-oculto/volktra-editor-macOS` (o repositório desta versão; o README,

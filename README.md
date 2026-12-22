@@ -437,7 +437,8 @@ No pé do menu você escolhe também **qual IA** edita, **qual modelo** dela e *
 No menu lateral, **Assistente de IA** troca entre **Claude Code, Codex, Antigravity e Gemini CLI**, com o modelo e o esforço de cada um.
 Logo abaixo, **Uso da conta** mostra quanto já foi usado (Claude: janela de 5 horas e semana; Antigravity: semana; Codex e Gemini CLI
 não informam) e os tokens que o VolktraEditor gastou hoje e em 7 dias. Durante uma edição, a janela de acompanhar conta os tokens ao vivo.
-Se a IA estiver instalada mas sem conta conectada, o menu avisa.
+Se a IA estiver instalada mas sem conta conectada, o menu avisa. Na tela **Assistentes de IA** você instala, entra na conta, testa e
+troca de conta, sem abrir o terminal.
 </details>
 
 ---
@@ -480,8 +481,8 @@ trechos da legenda em que ficou com dúvida.
 | Assistente de IA | uma destas: **Claude Code** (conta da Anthropic), **Antigravity** (conta Google, plano grátis com cota semanal), **Codex** (plano do ChatGPT) ou **Gemini CLI** (chave da API do Gemini) | Claude Code |
 | Internet | só na instalação, na IA, no banco de mídia e na área YouTube | — |
 
-> A IA é usada para o "Editar agora" (montar a edição, escrever cenas e roteiros). O instalador pergunta qual você quer, instala pelo
-> instalador oficial e abre o login da conta. Codex e Gemini CLI ainda estão em fase de teste. O editor de linha do tempo, o editor
+> A IA é usada para o "Editar agora" (montar a edição, escrever cenas e roteiros). Na primeira abertura você escolhe qual quer: o
+> programa instala pelo instalador oficial e abre o login da conta. Codex e Gemini CLI ainda estão em fase de teste. O editor de linha do tempo, o editor
 > de cenas, a thumbnail e o aprimorador de voz funcionam sem IA.
 
 ---
@@ -496,12 +497,12 @@ trechos da legenda em que ficou com dúvida.
    Ele:
    - confere/instala o **Node.js** (pelo Homebrew, se você tiver, ou pelo instalador oficial — pede a senha do Mac);
    - instala as bibliotecas (`npm ci`);
-   - pergunta qual **IA** você quer usar (Claude Code, Codex, Antigravity ou Gemini CLI), instala se faltar e **abre o login da conta**;
    - descobre o melhor **codificador de vídeo** do seu Mac;
-   - baixa os modelos de reconhecimento de fala (Whisper) para `modelos-voz/`;
    - copia as fontes Arial Black e Impact do macOS;
    - cria o **VolktraEditor.app** na Mesa (e em Aplicativos do seu usuário).
-3. Pronto. Abra pelo **VolktraEditor** da Mesa (ou por `Abrir VolktraEditor.command`).
+3. O programa abre e mostra as **boas-vindas**: escolha a **IA** (Claude Code, Codex, Antigravity ou Gemini CLI), instale e **entre na
+   sua conta pela própria tela**, e baixe o reconhecimento de fala (Whisper) com um clique.
+4. Pronto. Nas próximas vezes, abra pelo **VolktraEditor** da Mesa (ou por `Abrir VolktraEditor.command`).
 
 ### Opção 2 — pelo Git (Terminal)
 
@@ -798,7 +799,7 @@ As versões das bibliotecas são **fixas** de propósito: o motor é testado nel
 ## Atualizações
 
 - **Pelo programa:** menu **Atualizações → Procurar atualização** (ou "Tenho o arquivo .zip") → **Atualizar agora**.
-  Ele fecha, atualiza e abre sozinho.
+  Um clique: ele baixa, fecha, mostra as etapas e abre sozinho. Não gostou? **Voltar para a versão anterior** fica na mesma tela.
 - **Pelo pacote:** extraia a versão nova em qualquer pasta, rode o `Atualizar VolktraEditor.command` **dessa pasta nova** e
   escolha onde o VolktraEditor já está instalado.
 
@@ -813,7 +814,9 @@ Nunca são tocados: `projetos\`, `sons\`, `modelos-voz\`, `premium\`, as suas fo
 <details>
 <summary><b>O programa não abre</b></summary>
 
-Rode o `Instalar VolktraEditor.command` de novo (ele conserta o que faltar). O registro do servidor fica em
+O atalho já conserta sozinho quando falta alguma biblioteca. Se mesmo assim não abrir, rode o `Instalar VolktraEditor.command` de novo.
+Se o programa abre mas algo falha, use **Saúde do programa → Consertar o VolktraEditor**; o botão **Copiar relatório do problema** junta
+o que o suporte precisa, sem os seus dados pessoais. O registro do servidor fica em
 `~/Library/Application Support/VolktraEditor/servidor.log`. Para reiniciar: feche a janela, espere uns 30 segundos e abra pelo VolktraEditor da Mesa.
 </details>
 

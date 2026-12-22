@@ -221,7 +221,7 @@ Abrir VolktraEditor.command · Instalar VolktraEditor.command · Atualizar Volkt
   `premium.mjs` (carrega o Kit Premium), `amostras-transicoes.mjs`, `previas-estilos.mjs` (prévias em pé/deitada de cada estilo), `folha.mjs`, `fontes.mjs`, `temas.mjs`,
   `voz.mjs`, `conferir.mjs`, `juntar.mjs`, `ritmo.mjs` (trechos parados), `cortes-animado.mjs` (cortes em pé de animado), `enxugar.mjs` (corta pausas/vícios), `fala.mjs` (tira [Música] e laços do Whisper), `aovivo.mjs` (grava live ao vivo), `chat.mjs` (chat da live), `marca.mjs` (Brand Kit), `cortes.mjs` (vídeo longo → curtos),
   `carrossel.mjs` (slides em imagem), `midia.mjs` (banco de mídia livre), `cenas.mjs` (cenas do usuário), `efeitos.mjs` (efeitos sonoros), `musica.mjs` (músicas), `sons.mjs` (biblioteca de sons do
-  usuário), `dependencias.mjs`, `instalar.mjs`) + `motor\modelos\` (modelo local de ruído).
+  usuário), `dependencias.mjs`, `instalar.mjs`, `bibliotecas.mjs` (confere/reinstala o node_modules), `consertar.mjs`, `oficina.mjs` (atualizar/voltar/consertar com o programa fechado)) + `motor\modelos\` (modelo local de ruído).
 - `cenas\` — cenas de vídeo animado criadas pelo Claude para o usuário (`cenas\<id>\cena.js` + `cena.json`; menu Cenas). É do usuário:
   fora do git e do pacote, a atualização nunca mexe. Criada sozinha na 1ª cena.
 - `modelos-voz\` — modelos do Whisper (baixados pelo instalador). `node_modules\` — bibliotecas (o instalador refaz).
@@ -262,8 +262,8 @@ Os detalhes de cada área ficam fora deste arquivo (para ele não pesar em todo 
 | Thumbnail e Gravar narração | `.claude\docs\thumbnail-gravar.md` |
 | Área YouTube | `.claude\docs\youtube.md` |
 | Interface gráfica (servidor, janela, menu, "Editar agora", Importar biblioteca) | `.claude\docs\interface.md` |
-| Assistentes de IA (escolher Claude Code, Codex, Antigravity ou Gemini CLI) | `.claude\docs\ias.md` |
-| Instalação | `.claude\docs\instalacao.md` |
+| Assistentes de IA (escolher, instalar e entrar na conta: Claude Code, Codex, Antigravity ou Gemini CLI) | `.claude\docs\ias.md` |
+| Instalação, Saúde do programa e botão Consertar, oficina, boas-vindas | `.claude\docs\instalacao.md` |
 | Atualizações (para quem já comprou) | `.claude\docs\atualizacao.md` |
 | **Versão macOS: o que muda de sistema para sistema (`motor/plataforma.mjs`), roteiro de teste no Mac, pendências** | `.claude/docs/mac.md` |
 

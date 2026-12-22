@@ -15,13 +15,20 @@ avisar() {
   fi
 }
 
-if ! node -v >/dev/null 2>&1 || [ ! -d node_modules/ffmpeg-static ]; then
-  avisar "O VolktraEditor ainda não foi instalado neste Mac. Dê dois cliques em Instalar VolktraEditor.command (na pasta do VolktraEditor) e depois abra de novo."
+if ! node -v >/dev/null 2>&1; then
+  T="Falta o Node.js, o programa que roda o VolktraEditor. Instalar agora?"
+  if [ $SEM_TERMINAL -eq 1 ]; then
+    # o instalador abre no Terminal
+    osascript -e "display dialog \"$T\" buttons {\"Agora não\", \"Instalar\"} default button 2 cancel button 1 with title \"VolktraEditor\"" >/dev/null 2>&1 && open "./Instalar VolktraEditor.command"
+  else
+    read -r -p " $T (S/N) " r; [[ "$r" =~ ^[sS] ]] && exec bash "./Instalar VolktraEditor.command"
+  fi
   exit 1
 fi
 
-# atualização confirmada na tela que ainda não foi aplicada (ou que parou no meio): aplica antes de abrir
-if [ -f "$DADOS/atualizacao/aplicar.json" ] || [ -f "$DADOS/atualizacao/aplicando.json" ]; then node motor/atualizar.mjs --aplicar; fi
+# atualização que ficou pela metade ou biblioteca faltando: conserta mostrando o andamento e já abre o programa (sai com 10)
+node motor/oficina.mjs --se-precisar --janela
+[ $? -eq 10 ] && exit 0
 
 # abre como programa: o servidor roda separado e fecha junto com a janela (registro em ~/Library/Application Support/VolktraEditor/servidor.log)
 node interface/servidor.mjs --janela

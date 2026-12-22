@@ -14,7 +14,8 @@
 //   node motor\atualizar.mjs --agora [--sem-npm]  confere no GitHub e já atualiza, sem perguntas
 //   node motor\atualizar.mjs --zip ARQ.zip        prepara e aplica um pacote .zip (VolktraEditor-x.y.z.zip)
 //   node motor\atualizar.mjs --aplicar            aplica a atualização já preparada (a tela "Atualizações" prepara)
-//        [--esperar PID] [--reabrir]               (a tela usa: espera o programa fechar, aplica e abre de novo)
+//        [--esperar PID] [--reabrir]               (versões até a 2.1.0; hoje a tela usa a motor/oficina.mjs)
+//   node motor/atualizar.mjs --voltar             volta para a versão de antes da última atualização
 //   node motor/atualizar.mjs --assistente         o "Atualizar VolktraEditor.command": rodando no pacote NOVO extraído,
 //                                                 pergunta onde está a instalação antiga; rodando na instalação,
 //                                                 procura na internet ou pede o .zip
@@ -38,7 +39,8 @@ import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { PASTA_APP, NPM, WINDOWS, atalho, janelaPastaSync, janelaArquivoSync } from './plataforma.mjs';
+import { PASTA_APP, WINDOWS, atalho, janelaPastaSync, janelaArquivoSync } from './plataforma.mjs';
+import { etapa, falha, reinstalarBibliotecas } from './bibliotecas.mjs';
 
 export const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export { PASTA_APP }; // Mac: ~/Library/Application Support/VolktraEditor (motor/plataforma.mjs)
@@ -260,16 +262,19 @@ function bibliotecasMudaram(localLock, novoLock, { textos = false } = {}) {
 function conferirInstalacao(raiz, log) {
   const script = path.join(raiz, 'motor', 'instalar.mjs');
   if (!fs.existsSync(script)) return null;
+  etapa('conferir');
   log('\nConferindo a instalação (baixa o que estiver faltando ou estragado; pode levar alguns minutos na 1ª vez)...');
-  const r = spawnSync(process.execPath, [script], { cwd: raiz, stdio: 'inherit', windowsHide: false });
+  const r = spawnSync(process.execPath, [script], { cwd: raiz, stdio: 'inherit', windowsHide: true });
   if (r.status !== 0) log('A conferência achou algo para arrumar (veja acima). O programa abre do mesmo jeito.');
   return r.status === 0;
 }
 
 function rodarNpm(raiz, log) {
-  log('As bibliotecas mudaram: instalando (npm ci). Precisa de internet, pode levar alguns minutos...');
-  const r = spawnSync(NPM, ['ci', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: raiz, stdio: 'inherit', shell: WINDOWS, windowsHide: false });
-  return r.status === 0;
+  etapa('bibliotecas');
+  log('As bibliotecas mudaram: precisa de internet.');
+  const r = reinstalarBibliotecas(raiz, log); // se falhar, as de antes voltam para o lugar
+  if (!r.ok) { log(r.motivo); falha(`A versão nova entrou, mas faltou instalar as bibliotecas. ${r.motivo}`); }
+  return r.ok;
 }
 /** Mac/Linux: o .zip do GitHub não guarda a permissão de "executável": os atalhos .command/.sh precisam dela para abrir com dois cliques */
 function corrigirPermissoes(raiz) {
@@ -302,6 +307,8 @@ export function aplicar({ log = console.log, npm = true } = {}) {
     diario.feitos.push(r); gravarJson(arq.aplicando, diario);
     fazer(alvo);
   };
+  const shaAntes = shaInstalado(raiz);
+  etapa('arquivos');
   log(`Atualizando o VolktraEditor ${de} → ${prep.rotulo || para}...`);
   try {
     for (const r of [...plano.adicionar, ...plano.trocar, ...plano.conflitos]) passo(r, (alvo) => copiar(path.join(novoDir, r), alvo));
@@ -334,7 +341,7 @@ export function aplicar({ log = console.log, npm = true } = {}) {
   let dependencias = null;
   if (precisaNpm) {
     dependencias = npm ? rodarNpm(raiz, log) : false;
-    if (!dependencias) log(`ATENÇÃO: as bibliotecas não foram instaladas. Rode o "${atalho('Instalar')}" antes de abrir o programa.`);
+    if (!dependencias) log('ATENÇÃO: as bibliotecas não foram instaladas. Abra o programa e use o botão "Consertar o VolktraEditor" (menu Saúde do programa).');
   }
 
   // guarda a cópia original desta versão (para comparar na próxima atualização) e limpa o que sobrou
@@ -349,13 +356,66 @@ export function aplicar({ log = console.log, npm = true } = {}) {
   for (const f of [arq.preparada, arq.aplicar]) fs.rmSync(f, { force: true });
 
   const resultado = { de, para, rotulo: prep.rotulo || para, sha: prep.sha || null, idMescla, em: new Date().toISOString(), novidades: prep.novidades || [], conflitos: plano.conflitos,
-    pastaMescla: pastaMescla ? rel(raiz, pastaMescla) : null, dependencias, backup };
+    pastaMescla: pastaMescla ? rel(raiz, pastaMescla) : null, dependencias, backup,
+    voltar: { modo: 'zip', raiz, de: para, para: de, sha: shaAntes, backup, feitos: diario.feitos } };
   resultado.instalacao = dependencias === false ? null : conferirInstalacao(raiz, log);
   gravarJson(arq.ultima, resultado);
   log(`Pronto! VolktraEditor ${prep.rotulo || para} instalado.`);
   return resultado;
 }
 export const ultima = () => lerJson(arq.ultima);
+/** o conserto reinstalou as bibliotecas: o aviso da última atualização não vale mais */
+export function marcarBibliotecasOk() { const u = ultima(); if (u?.dependencias === false) gravarJson(arq.ultima, { ...u, dependencias: true }); }
+
+// ------------------------------------------------------------------ voltar para a versão de antes da última atualização
+/** dá para voltar? → { para } ou null (já voltou, a cópia de segurança sumiu, ou a pasta mudou depois) */
+export function podeVoltar(raiz = RAIZ) {
+  const u = ultima(), v = u?.voltar;
+  if (!v || u.voltou || chaveRaiz(v.raiz) !== chaveRaiz(raiz) || versaoDe(raiz) !== v.de) return null;
+  if (v.modo === 'git') return temGit(raiz) && shaInstalado(raiz) === u.sha && git(raiz, ['cat-file', '-e', `${v.sha}^{commit}`], { ok: true }) !== null ? { para: v.para } : null;
+  return fs.existsSync(v.backup) ? { para: v.para } : null;
+}
+/** volta os arquivos do programa. Precisa do programa FECHADO. O que o usuário mudou depois da atualização fica guardado em projetos\\. */
+export function voltar({ log = console.log, npm = true } = {}) {
+  recuperar(log);
+  const u = ultima(), v = u?.voltar;
+  if (!podeVoltar(v?.raiz || RAIZ)) throw new Error('Não dá para voltar: a cópia da versão anterior não está mais aqui.');
+  if (v.modo === 'git') return aplicarGit({ modo: 'git', voltar: true, raiz: v.raiz, sha: v.sha, para: v.para, rotulo: v.para, meus: v.meus, backupAntes: v.backup }, { log, npm });
+  const raiz = v.raiz, backup = path.join(PASTA_ATU, `backup-volta-${v.de}-para-${v.para}`), pastaSeu = path.join(raiz, 'projetos', `atualizacao-volta-${Date.now()}`);
+  const lockAntes = fs.readFileSync(path.join(raiz, 'package-lock.json'), 'utf8');
+  fs.rmSync(backup, { recursive: true, force: true });
+  const diario = { de: v.de, para: v.para, raiz, backup, feitos: [] };
+  gravarJson(arq.aplicando, diario);
+  etapa('arquivos');
+  log(`Voltando o VolktraEditor ${v.de} → ${v.para}...`);
+  let guardados = 0;
+  try {
+    for (const r of v.feitos) {
+      const alvo = path.join(raiz, r), antes = path.join(v.backup, r), original = path.join(arq.base, r);
+      if (fs.existsSync(alvo)) {
+        copiar(alvo, path.join(backup, r));
+        if (fs.existsSync(original) && hashArquivo(original) !== hashArquivo(alvo)) { copiar(alvo, path.join(pastaSeu, 'seu', r)); guardados++; }
+      }
+      diario.feitos.push(r); gravarJson(arq.aplicando, diario);
+      if (fs.existsSync(antes)) copiar(antes, alvo); else fs.rmSync(alvo, { force: true });
+    }
+  } catch (e) {
+    recuperar(log);
+    throw new Error(`Não consegui voltar (${e.message}). Nada mudou: o VolktraEditor continua na versão ${v.de}.`);
+  }
+  fs.rmSync(arq.aplicando, { force: true });
+  if (guardados) log(`  ${guardados} arquivo(s) mudados neste computador ficaram guardados em ${rel(raiz, pastaSeu)}.`);
+  let dependencias = null;
+  if (bibliotecasMudaram(lockAntes, fs.readFileSync(path.join(raiz, 'package-lock.json'), 'utf8'), { textos: true })) dependencias = npm ? rodarNpm(raiz, log) : false;
+  anotarSha(raiz, v.sha);
+  for (const f of [arq.preparada, arq.aplicar]) fs.rmSync(f, { force: true });
+  fs.rmSync(arq.base, { recursive: true, force: true }); // era a cópia da versão que saiu
+  const resultado = { de: v.de, para: v.para, rotulo: v.para, sha: v.sha, em: new Date().toISOString(), novidades: [], conflitos: [], pastaMescla: null, dependencias, backup, voltou: true, voltar: null };
+  resultado.instalacao = dependencias === false ? null : conferirInstalacao(raiz, log);
+  gravarJson(arq.ultima, resultado);
+  log(`Pronto! VolktraEditor ${v.para} de volta.`);
+  return resultado;
+}
 
 // ------------------------------------------------------------------ GitHub (de onde vem a versão nova)
 const rotulo = (versao, data) => { const d = data ? new Date(data) : null; return d && !isNaN(d) ? `${versao} de ${d.toLocaleDateString('pt-BR')}` : String(versao); };
@@ -524,15 +584,17 @@ function aplicarGit(prep, { log = console.log, npm = true } = {}) {
   fs.rmSync(backup, { recursive: true, force: true });
   const guardar = [...plano.descartar, ...plano.noCaminho];
   for (const r of guardar) { const f = path.join(raiz, r); if (fs.existsSync(f)) copiar(f, path.join(backup, r)); }
-  log(`Atualizando o VolktraEditor ${de} → ${prep.rotulo || para} (GitHub)...`);
+  etapa('arquivos');
+  log(`${prep.voltar ? 'Voltando' : 'Atualizando'} o VolktraEditor ${de} → ${prep.rotulo || para} (GitHub)...`);
   let ramoGuardado = null;
   try {
     if (plano.descartar.length) git(raiz, ['checkout', 'HEAD', '--', ...plano.descartar]);
     for (const r of plano.noCaminho) fs.rmSync(path.join(raiz, r), { force: true });
     if (git(raiz, ['merge-base', '--is-ancestor', 'HEAD', sha], { ok: true }) !== null) git(raiz, ['merge', '--ff-only', '--quiet', sha]);
     else { // tem commits feitos neste computador: ficam guardados num ramo, e a pasta vai para o main do GitHub
-      ramoGuardado = `volktra-antes-de-atualizar-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
-      git(raiz, ['branch', '-f', ramoGuardado, 'HEAD']);
+      // (voltando de versão, o commit atual é o do GitHub: não tem nada do usuário para guardar)
+      if (!prep.voltar) ramoGuardado = `volktra-antes-de-atualizar-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+      if (ramoGuardado) git(raiz, ['branch', '-f', ramoGuardado, 'HEAD']);
       git(raiz, ['reset', '--keep', '--quiet', sha]);
     }
   } catch (e) {
@@ -543,6 +605,8 @@ function aplicarGit(prep, { log = console.log, npm = true } = {}) {
   log(`  ${plano.adicionados.length} arquivos novos, ${plano.mudados.length} atualizados, ${plano.apagados.length} removidos.`);
   if (ramoGuardado) log(`  Os commits feitos neste computador ficaram no ramo "${ramoGuardado}".`);
   for (const r of plano.mesclar) { const meu = path.join(backup, r), alvo = path.join(raiz, r); if (fs.existsSync(meu) && fs.existsSync(alvo)) fs.writeFileSync(alvo, mesclarFontes(meu, alvo)); }
+  // voltando: os arquivos que o usuário tinha mudado antes da atualização voltam do jeito dele
+  for (const r of prep.voltar ? prep.meus || [] : []) { const s = path.join(prep.backupAntes, r); if (fs.existsSync(s)) copiar(s, path.join(raiz, r)); }
 
   // arquivos que este computador tinha mudado e que a versão nova também mudou: o do usuário vai para o Claude trazer de volta
   let pastaMescla = null;
@@ -565,13 +629,14 @@ function aplicarGit(prep, { log = console.log, npm = true } = {}) {
   let lockDepois = null; try { lockDepois = fs.readFileSync(path.join(raiz, 'package-lock.json'), 'utf8'); } catch { }
   if (!fs.existsSync(path.join(raiz, 'node_modules')) || bibliotecasMudaram(lockAntes, lockDepois, { textos: true })) {
     dependencias = npm ? rodarNpm(raiz, log) : false;
-    if (!dependencias) log(`ATENÇÃO: as bibliotecas não foram instaladas. Rode o "${atalho('Instalar')}" antes de abrir o programa.`);
+    if (!dependencias) log('ATENÇÃO: as bibliotecas não foram instaladas. Abra o programa e use o botão "Consertar o VolktraEditor" (menu Saúde do programa).');
   }
   const antigos = fs.readdirSync(PASTA_ATU).filter((n) => n.startsWith('backup-')).map((n) => ({ n, t: fs.statSync(path.join(PASTA_ATU, n)).mtimeMs })).sort((a, b) => b.t - a.t);
   for (const { n } of antigos.slice(2)) fs.rmSync(path.join(PASTA_ATU, n), { recursive: true, force: true });
   for (const f of [arq.preparada, arq.aplicar]) fs.rmSync(f, { force: true });
   const resultado = { de, para, rotulo: prep.rotulo || para, sha, idMescla, em: new Date().toISOString(), novidades: prep.novidades || [], conflitos: guardados,
-    pastaMescla: pastaMescla ? rel(raiz, pastaMescla) : null, dependencias, backup, ramoGuardado };
+    pastaMescla: pastaMescla ? rel(raiz, pastaMescla) : null, dependencias, backup, ramoGuardado,
+    voltou: !!prep.voltar, voltar: prep.voltar ? null : { modo: 'git', raiz, de: para, para: de, sha: head, backup, meus: guardar } };
   resultado.instalacao = dependencias === false ? null : conferirInstalacao(raiz, log);
   gravarJson(arq.ultima, resultado);
   log(`Pronto! VolktraEditor ${prep.rotulo || para} instalado.`);
@@ -672,6 +737,10 @@ async function principal() {
     const r = aplicar({ npm: !tem('sem-npm') });
     return r.dependencias === false && !tem('sem-npm') ? 1 : 0;
   }
+  if (tem('voltar')) { // desfaz a última atualização (a tela Atualizações chama pela oficina.mjs)
+    if (process.env.VOLKTRA_OFICINA !== '1') await esperarFechar();
+    try { return voltar({ npm: !tem('sem-npm') }).dependencias === false ? 1 : 0; } catch (e) { console.log('\n' + e.message); falha(e.message); return 1; }
+  }
   if (tem('assistente')) return assistente();
   if (valor('zip')) { await esperarFechar(); mostrarPreparada(preparar({ zip: path.resolve(valor('zip')), forcar: tem('forcar') })); aplicar(); return 0; }
   if (tem('aplicar')) {
@@ -685,7 +754,7 @@ async function principal() {
         const r = aplicar();
         if (r.dependencias === false) codigo = 1;
       }
-    } catch (e) { console.log('\n' + e.message); codigo = 1; }
+    } catch (e) { console.log('\n' + e.message); falha(e.message); fs.rmSync(arq.aplicar, { force: true }); codigo = 1; } // sem o aplicar.json: não tenta de novo sozinho a cada abertura
     if (tem('reabrir')) {
       if (codigo) await pergunta('\n Aperte Enter para abrir o VolktraEditor... ');
       const p = spawn(process.execPath, [path.join(RAIZ, 'interface', 'servidor.mjs'), '--janela'], { cwd: RAIZ, detached: true, stdio: 'ignore', windowsHide: true });

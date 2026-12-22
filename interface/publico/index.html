@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/ferramentas.css">
 <link rel="stylesheet" href="/editor.css">
 <link rel="stylesheet" href="/midia.css">
+<link rel="stylesheet" href="/programa.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -614,6 +615,14 @@
   </button>
 
   <div class="menu-titulo">Programa</div>
+  <button class="menu-item" data-tela="ias">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 4h6M2 13v3M22 13v3"/><path d="M9 13v1.5M15 13v1.5"/></svg>
+    Assistentes de IA
+  </button>
+  <button class="menu-item" data-tela="saude">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg>
+    Saúde do programa
+  </button>
   <button class="menu-item" data-tela="atualizacao">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/><path d="M12 8v5l3 2"/></svg>
     Atualizações
@@ -2508,6 +2517,9 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
           <input type="file" id="at-arquivo" accept=".zip" hidden>
         </div>
         <p class="dica" style="margin-left:0">O programa confere sozinho uma vez por dia. Recebeu o pacote <b>VolktraEditor-x.y.z.zip</b> por outro caminho? Use "Tenho o arquivo .zip".</p>
+        <h2 style="margin-top:22px">🔧 Algo não funciona?</h2>
+        <p class="dica" style="margin-left:0">Fecha o programa, reinstala as bibliotecas, confere tudo e abre de novo.</p>
+        <div class="at-acoes"><button class="botao fantasma btn-consertar">Consertar o VolktraEditor</button></div>
         <h2 style="margin-top:22px">⭐ Kit Premium</h2>
         <p class="dica" id="kit-status" style="margin-left:0">Conferindo…</p>
         <div class="msg-fonte" id="at-msg"></div>
@@ -2519,7 +2531,6 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
         <div id="at-resumo" class="dica" style="margin-left:0"></div>
         <div class="aviso escondido" id="at-conflitos"></div>
         <div class="at-acoes">
-          <button class="botao" id="at-baixar">Baixar</button>
           <button class="botao" id="at-aplicar">Atualizar agora</button>
           <button class="botao fantasma escondido" id="at-descartar">Agora não</button>
         </div>
@@ -2527,6 +2538,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
       <div class="bloco largo escondido" id="at-ultima">
         <h2>Última atualização</h2>
         <div id="at-ultima-txt"></div>
+        <div class="at-acoes"><button class="botao fantasma escondido" id="at-voltar">↩ Voltar para a versão anterior</button></div>
         <div id="at-mescla" class="escondido">
           <div class="aviso" id="at-mescla-aviso"></div>
           <div class="at-acoes">
@@ -2541,11 +2553,35 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
     </div>
   </section>
 
-  <!-- tela cheia enquanto o programa fecha, atualiza e abre de novo -->
-  <div class="at-cobertura escondido" id="at-cobertura">
-    <div><div class="at-giro"></div><h2>Atualizando o VolktraEditor…</h2>
-    <p>O programa fecha, instala a versão nova e abre de novo sozinho. Uma janela mostra o andamento. Pode levar alguns minutos se as bibliotecas mudaram.</p></div>
-  </div>
+  <!-- ================= ASSISTENTES DE IA (interface\contas-ia.mjs; tela no programa.js, módulo CI) ================= -->
+  <section class="tela" id="tela-ias">
+    <h1>Assistentes de <em>IA</em></h1>
+    <p class="sub">A IA monta a edição dos seus vídeos. Você só precisa de uma: instale, entre na sua conta e clique em "Usar esta".</p>
+    <div class="ci-grade" id="ci-grade"></div>
+    <p style="margin-top:18px"><button class="ci-link" id="ci-todas">Instalar todas as que faltam</button></p>
+  </section>
+
+  <!-- ================= SAÚDE DO PROGRAMA (interface\saude.mjs; tela no programa.js, módulo SD) ================= -->
+  <section class="tela" id="tela-saude">
+    <h1>Saúde do <em>programa</em></h1>
+    <p class="sub" id="sd-resumo"></p>
+    <div class="form-grade">
+      <div class="bloco">
+        <ul class="sd-lista" id="sd-lista"></ul>
+        <div class="at-acoes"><button class="botao fantasma" id="sd-conferir">Conferir de novo</button></div>
+      </div>
+      <div class="bloco">
+        <h2>🔧 Consertar tudo</h2>
+        <p class="dica" style="margin-left:0">Fecha o programa, reinstala as bibliotecas, confere tudo e abre de novo. Seus vídeos, projetos e contas não são mexidos.</p>
+        <div class="at-acoes"><button class="botao btn-consertar">Consertar o VolktraEditor</button><button class="botao fantasma" id="sd-atalho">Criar atalho na Mesa</button></div>
+        <h2 style="margin-top:22px">🧾 Relatório para o suporte</h2>
+        <p class="dica" style="margin-left:0">Junta a versão, o que está faltando e os últimos erros. Seu nome de usuário, e-mails, chaves e nomes de projeto são tirados.</p>
+        <div class="at-acoes"><button class="botao fantasma" id="sd-relatorio">Copiar relatório do problema</button><span id="sd-copiado" class="dica" style="margin:0"></span></div>
+        <textarea class="campo sd-relatorio escondido" id="sd-relatorio-txt" readonly aria-label="Relatório para o suporte"></textarea>
+      </div>
+    </div>
+  </section>
+
 
   <section class="tela" id="tela-lista">
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap">
@@ -2556,6 +2592,10 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
     <div class="grade" id="grade"></div>
   </section>
 </main>
+
+<!-- tela cheia enquanto o programa está fechado para atualizar ou consertar (oficina.js) · boas-vindas da 1ª abertura (programa.js) -->
+<div class="of-cobertura escondido" id="of-cobertura"></div>
+<div class="bv-cobertura escondido" id="bv-cobertura"></div>
 
 <!-- acompanhar a edição feita pelo Claude ("Editar agora") -->
 <div class="modal escondido" id="m-edicao">
@@ -2996,6 +3036,8 @@ function irPara(tela) {
   if (tela === 'marca' && typeof MK !== 'undefined') MK.abrir();
   if (tela === 'perfis' && typeof PF !== 'undefined') PF.abrir();
   if (tela === 'atualizacao' && typeof AT !== 'undefined') AT.abrir(); else if (typeof AT !== 'undefined') AT.parar();
+  if (typeof CI !== 'undefined') { if (tela === 'ias') CI.abrir(); else CI.parar(); }
+  if (typeof SD !== 'undefined') { if (tela === 'saude') SD.abrir(); else SD.parar(); }
   $('main').scrollTo(0, 0);
 }
 
@@ -5146,7 +5188,7 @@ const resumirEtapa = t => String(t).split('\n')[0].slice(0, 120);
 let INFO_CLAUDE = null; // GET /api/claude: a IA escolhida (Claude Code, Codex, Antigravity, Gemini CLI), as instaladas, modelos e esforços
 const textoSemIA = (I) => {
   const x = I?.ias?.[I.ia] || { nome: 'Claude Code', conta: 'conta Claude' };
-  return `⚠ Não encontrei o ${x.nome} neste computador. Rode o "Instalar VolktraEditor.command", escolha essa IA e entre com a sua ${x.conta}`
+  return `⚠ Não encontrei o ${x.nome} neste computador. Abra o menu "Assistentes de IA" para instalar e entrar com a sua ${x.conta}`
     + ' (ou escolha outra IA no menu lateral, em "Assistente de IA").';
 };
 async function avisoClaude(el) {
@@ -5197,8 +5239,8 @@ async function montarModelos() {
   $$('.tit-esforco').forEach(t => { t.textContent = `Esforço do ${curto}`; });
   // não instalada, ou instalada mas sem a conta conectada (conectado === false; null = não dá para saber)
   const avisoIA = !INFO_CLAUDE ? '' : !INFO_CLAUDE.instalado ? textoSemIA(INFO_CLAUDE)
-    : INFO_CLAUDE.conectado === false ? `⚠ O ${INFO_CLAUDE.nome} não está conectado à sua conta. Abra um terminal, digite  ${INFO_CLAUDE.entrar}  e entre (ou rode o "Instalar VolktraEditor.command" de novo).` : '';
-  $$('.aviso-ia').forEach(a => { a.style.display = avisoIA ? '' : 'none'; a.textContent = avisoIA; });
+    : INFO_CLAUDE.conectado === false ? `⚠ O ${INFO_CLAUDE.nome} não está conectado à sua conta. Clique aqui para entrar.` : '';
+  $$('.aviso-ia').forEach(a => { a.style.display = avisoIA ? '' : 'none'; a.textContent = avisoIA; a.style.cursor = 'pointer'; a.onclick = () => irPara('ias'); });
   const semEsforco = INFO_CLAUDE && INFO_CLAUDE.instalado && INFO_CLAUDE.esforcoSuportado === false;
   // cada seletor de modelo ganha o de esforço do lado (o do menu lateral já está no HTML)
   $$('.sel-modelo').forEach(s => {
@@ -5225,7 +5267,7 @@ async function montarModelos() {
     s.value = ESFORCO;
     s.disabled = semEsforco;
     if (semEsforco) s.title = Object.keys(esforcos).length > 1
-      ? `A versão do ${INFO_CLAUDE.nome} deste computador é antiga e não escolhe esforço. Atualize ela (ou rode o Instalar VolktraEditor.command) para liberar.`
+      ? `A versão do ${INFO_CLAUDE.nome} deste computador é antiga e não escolhe esforço. Atualize ela no menu "Assistentes de IA" para liberar.`
       : `O ${INFO_CLAUDE.nome} não deixa escolher o esforço: ele decide sozinho.`;
     s.onchange = () => { ESFORCO = s.value; guardar(); };
   });
@@ -5410,6 +5452,8 @@ fetch('/api/info').then(r => r.json()).then(d => {
 <script src="/midia.js"></script>
 <script src="/cenas-usuario.js"></script>
 <script src="/perfis.js"></script>
+<script src="/oficina.js"></script>
+<script src="/programa.js"></script>
 <script src="/tema.js"></script>
 </body>
 </html>

@@ -2172,7 +2172,7 @@ const SN = (() => {
 /* ================= ATUALIZAÇÕES (rotas /api/atualizacao/*; motor\atualizar.mjs) ================= */
 const AT = (() => {
   const SES = document.querySelector('meta[name="volktra-sessao"]')?.content || '';
-  let timer = null, d = null;
+  let timer = null, d = null, direto = false; // direto = o usuário já confirmou: baixou, aplica
   const msg = (t, tipo = '') => { $('#at-msg').textContent = t || ''; $('#at-msg').className = 'msg-fonte ' + tipo; };
   const mostra = (sel, sim) => $(sel).classList.toggle('escondido', !sim);
   const dia = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
@@ -2207,17 +2207,18 @@ const AT = (() => {
         : baixandoAgora ? `Baixando… ${mb(bx.baixado)}${bx.total ? ' de ' + mb(bx.total) : ''}` : bx?.erro ? '⚠ ' + bx.erro : on?.tamanho ? `Tamanho: ${mb(on.tamanho)}` : '';
       mostra('#at-conflitos', !!prep?.conflitos?.length);
       if (prep?.conflitos?.length) $('#at-conflitos').innerHTML = `⚠ ${prep.conflitos.length} arquivo(s) do programa foram mudados neste computador (em geral, estilos que você criou). A versão nova entra e a sua fica guardada; depois é só pedir ao Claude para trazer suas mudanças de volta.`;
-      mostra('#at-baixar', !prep && !baixandoAgora);
-      $('#at-baixar').textContent = bx?.erro ? 'Tentar de novo' : 'Baixar';
-      mostra('#at-aplicar', !!prep);
+      mostra('#at-aplicar', !baixandoAgora);
+      $('#at-aplicar').textContent = bx?.erro ? 'Tentar de novo' : 'Atualizar agora';
       mostra('#at-descartar', !!prep);
     }
     // última atualização + mesclagem pelo Claude
     const u = d.ultima;
     mostra('#at-ultima', !!u);
     if (u) {
-      $('#at-ultima-txt').innerHTML = `<p>${esc(u.de)} → <b>${esc(u.rotulo || u.para)}</b> em ${dia(u.em)}.</p>`
-        + (u.dependencias === false ? '<div class="aviso">⚠ As bibliotecas não foram instaladas. Feche o programa e rode o "Instalar VolktraEditor.command".</div>' : '');
+      mostra('#at-voltar', !!d.voltar);
+      if (d.voltar) $('#at-voltar').textContent = `↩ Voltar para a versão ${d.voltar.para === d.instalada ? 'anterior' : d.voltar.para}`;
+      $('#at-ultima-txt').innerHTML = `<p>${u.voltou ? 'Voltou: ' : ''}${esc(u.de)} → <b>${esc(u.rotulo || u.para)}</b> em ${dia(u.em)}.</p>`
+        + (u.dependencias === false ? '<div class="aviso">⚠ As bibliotecas novas não foram instaladas. Clique em "Consertar o VolktraEditor".</div>' : '');
       const m = d.mescla;
       mostra('#at-mescla', !!m);
       if (m) {
@@ -2238,7 +2239,9 @@ const AT = (() => {
     // continua olhando enquanto baixa ou o Claude trabalha
     const ocupado = (bx && !bx.erro) || ['editando', 'na-fila'].includes(d.mescla?.estado?.status);
     clearTimeout(timer);
-    if (ocupado && $('#tela-atualizacao').classList.contains('ativa')) timer = setTimeout(carregar, 1500);
+    if (bx?.erro) direto = false;
+    if (direto && prep) { direto = false; aplicar(); return; }
+    if (ocupado && (direto || $('#tela-atualizacao').classList.contains('ativa'))) timer = setTimeout(carregar, direto ? 700 : 1500);
   }
   async function carregar() {
     try { d = await chamar('/api/atualizacao'); desenhar(); } catch (e) { msg(e.message, 'erro'); }
@@ -2258,21 +2261,24 @@ const AT = (() => {
     try { d = await chamar('/api/atualizacao/zip', { method: 'PUT', body: arq }); msg(''); desenhar(); }
     catch (e) { msg(e.message, 'erro'); }
   };
-  $('#at-baixar').onclick = async () => { try { d = await chamar('/api/atualizacao/baixar', { method: 'POST' }); desenhar(); } catch (e) { msg(e.message, 'erro'); } };
   $('#at-descartar').onclick = async () => { try { d = await chamar('/api/atualizacao/descartar', { method: 'POST' }); desenhar(); } catch (e) { msg(e.message, 'erro'); } };
+  const confirmado = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmado: true }) };
+  // o programa fecha e a oficina mostra as etapas nesta mesma janela (oficina.js)
+  async function fechar(url, titulo) {
+    try { const { desde } = await (await fetch('/api/oficina')).json(); await chamar(url, confirmado); OFICINA.acompanhar(desde, titulo); }
+    catch (e) { msg(e.message, 'erro'); }
+  }
+  const aplicar = () => fechar('/api/atualizacao/aplicar', 'Atualizando o VolktraEditor');
+  // um clique só: baixa, aplica e abre de novo
   $('#at-aplicar').onclick = async () => {
-    if (!confirm('Atualizar agora?\n\nO VolktraEditor vai fechar, instalar a versão nova e abrir de novo sozinho. Seus vídeos e projetos não são mexidos.')) return;
-    try { await chamar('/api/atualizacao/aplicar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmado: true }) }); }
-    catch (e) { msg(e.message, 'erro'); return; }
-    mostra('#at-cobertura', true);
-    // o programa abre uma janela nova quando terminar: esta tenta fechar; se não fechar, recarrega quando o programa voltar
-    setTimeout(() => { try { window.close(); } catch {} }, 2500);
-    const antes = d?.instalada;
-    const esperar = async () => {
-      try { const n = await (await fetch('/api/atualizacao', { cache: 'no-store' })).json(); if (n.instalada !== antes || !n.preparada) return location.reload(); } catch {}
-      setTimeout(esperar, 2000);
-    };
-    setTimeout(esperar, 4000);
+    if (!confirm('Atualizar agora?\n\nO VolktraEditor baixa a versão nova, fecha, instala e abre de novo sozinho. Seus vídeos e projetos não são mexidos.')) return;
+    msg('');
+    if (d?.preparada) return aplicar();
+    direto = true;
+    try { d = await chamar('/api/atualizacao/baixar', { method: 'POST' }); desenhar(); } catch (e) { direto = false; msg(e.message, 'erro'); }
+  };
+  $('#at-voltar').onclick = () => {
+    if (confirm('Voltar para a versão anterior?\n\nO VolktraEditor fecha, devolve os arquivos de antes da última atualização e abre de novo. Seus vídeos e projetos não são mexidos.')) fechar('/api/atualizacao/voltar', 'Voltando para a versão anterior');
   };
   $('#at-mesclar').onclick = async () => {
     try { d = await chamar('/api/atualizacao/mesclar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelo: typeof MODELO !== 'undefined' ? MODELO : '' }) }); desenhar(); }

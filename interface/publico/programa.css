@@ -1,0 +1,66 @@
+/* VolktraEditor — telas "Assistentes de IA", "Saúde do programa", boas-vindas e o andamento da oficina (atualizar/consertar).
+   A página da oficina usa só este arquivo: as cores têm reserva para quando o resto do CSS não está carregado. */
+.of-cobertura, .bv-cobertura { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 24px; background: #050605; overflow: auto; }
+.of-cobertura.escondido, .bv-cobertura.escondido { display: none; }
+.of-caixa { width: min(460px, 100%); }
+.of-caixa h2 { font-size: 26px; margin: 0 0 22px; }
+.of-etapas { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 14px; }
+.of-etapas li { display: flex; align-items: center; gap: 12px; font-size: 17px; color: var(--texto-3, #7d877e); }
+.of-etapas li i { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor; display: grid; place-items: center; font: 700 13px/1 system-ui, sans-serif; box-sizing: border-box; }
+.of-etapas li.agora { color: var(--texto, #fff); font-weight: 700; }
+.of-etapas li.agora i { border-color: rgba(34,242,60,.25); border-top-color: #22F23C; animation: of-giro 1s linear infinite; }
+.of-etapas li.feita { color: var(--texto-2, #b9c2ba); }
+.of-etapas li.feita i { color: #050605; background: #22F23C; border-color: #22F23C; }
+.of-etapas small { font-weight: 400; }
+.of-linha { min-height: 2.8em; margin: 0; font-size: 13px; line-height: 1.4; color: var(--texto-3, #7d877e); overflow-wrap: anywhere; }
+.of-erro { margin: 0 0 12px; color: #ffb347; font-size: 15px; line-height: 1.45; }
+.of-dica { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: var(--texto-2, #b9c2ba); }
+@keyframes of-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .of-etapas li.agora i { animation-duration: 4s; } }
+
+/* ---------- assistentes de IA ---------- */
+.ci-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+.ci-cartao { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--linha); border-radius: var(--raio, 14px); background: var(--painel); }
+.ci-cartao.escolhida { border-color: var(--verde); }
+.ci-topo { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ci-topo b { font-size: 18px; }
+.ci-topo small { color: var(--texto-3); }
+.ci-situacao { font-size: 14px; font-weight: 600; }
+.ci-situacao.ok { color: var(--verde); }
+.ci-situacao.falta { color: #ffb347; }
+.ci-situacao.nao { color: var(--texto-3); }
+.ci-plano { margin: 0; font-size: 13px; line-height: 1.45; color: var(--texto-2); }
+.ci-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.ci-acoes .botao { padding: 9px 14px; font-size: 14px; }
+.ci-tarefa { font-size: 13.5px; line-height: 1.45; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.ci-tarefa.erro { color: #ffb347; }
+.ci-tarefa.ok { color: var(--verde); }
+.ci-tarefa .ci-linha { display: block; margin-top: 4px; color: var(--texto-3); font-size: 12px; overflow-wrap: anywhere; }
+.ci-codigo { display: flex; gap: 8px; }
+.ci-codigo .campo { flex: 1; min-width: 0; }
+.ci-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.ci-link { background: none; border: 0; padding: 2px 0; color: var(--texto-2); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.ci-link:hover { color: var(--verde); }
+
+/* ---------- saúde do programa ---------- */
+.sd-lista { list-style: none; margin: 0; padding: 0; }
+.sd-lista li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--linha); }
+.sd-lista li:first-child { border-top: 0; }
+.sd-lista .sd-sinal { flex: none; width: 24px; text-align: center; }
+.sd-lista .sd-txt { flex: 1; min-width: 0; }
+.sd-lista .sd-txt small { display: block; color: var(--texto-2); font-size: 13px; line-height: 1.4; }
+.sd-lista .botao { padding: 7px 14px; font-size: 13px; }
+.sd-barra { height: 6px; border-radius: 4px; margin-top: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+.sd-barra i { display: block; height: 100%; background: #22F23C; transition: width .4s; }
+.sd-relatorio { width: 100%; min-height: 200px; box-sizing: border-box; margin-top: 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.sd-faixa { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 18px 44px 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #ffb347; color: #ffb347; font-size: 14px; }
+.sd-faixa span { flex: 1; min-width: 220px; }
+
+/* ---------- boas-vindas ---------- */
+.bv-caixa { width: min(980px, 100%); margin: auto; }
+.bv-caixa h1 { margin: 0 0 6px; }
+.bv-caixa > p { margin: 0 0 22px; color: var(--texto-2); }
+.bv-passos { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 20px; padding: 0; list-style: none; font-size: 14px; color: var(--texto-3); }
+.bv-passos .agora { color: var(--verde); font-weight: 700; }
+.bv-rodape { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 22px; }
+.bv-rodape .ci-link { margin-right: auto; }
