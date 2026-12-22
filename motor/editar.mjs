@@ -19,6 +19,8 @@
 //                  som (ding|ding3|whoosh|boom|erro), zoom, final } ]
 //   legenda    (opcional) { fonte, y, tamanho, desviar: { y, ate }, ativa }
 //              fonte: arquivo da biblioteca fontes\ (padrão ariblk.ttf; ver node motor\fontes.mjs)
+//              várias vozes (motor\personagens.mjs): a palavra falada sai na cor de cada personagem. personagens: false = todos na cor
+//              do tema; cores: { maria: "#FF5C8A" } = troca a cor de um; nomes: true = o nome de quem fala em cima da legenda
 //              tamanho: % do tamanho aprovado (padrão 100); toda fonte já sai do mesmo tamanho visual
 //              y: altura do centro da legenda em px da saída; desviar: foge de texto do vídeo original
 //              trechos: [[ini, fim], ...] (s do vídeo pronto) = só mostra a legenda nesses trechos (ex.: animado com
@@ -71,7 +73,7 @@ import { exigirFfmpeg, resolverPasta } from './dependencias.mjs';
 import { codecsVideo, CANAIS_NAVEGADOR, ARGS_GPU_NAVEGADOR } from './plataforma.mjs';
 import { descartar } from './fala.mjs';
 import { fonteParaLegenda, metricas, FONTE_PADRAO } from './fontes.mjs';
-import { resolverTema, corAss } from './temas.mjs';
+import { resolverTema, corAss, textoQueContrasta } from './temas.mjs';
 import { lerMarca, filtroLogo } from './marca.mjs';
 import { gerarMusica as gerarMusicaMotor, sementeDe, gravarWav, MUSICAS, MUSICA_RESERVA } from './musica.mjs';
 import { criarMesa, gerarAmbiente, aplicarEco, AMBIENTES } from './efeitos.mjs';
@@ -226,14 +228,14 @@ const WEBCAM = (() => {
 // ------------------------------------------------------------------ palavras corrigidas
 const ARQ_PAL = path.join(PASTA, CFG.palavras || (ENXUTO ? 'palavras_enxuto.json' : 'palavras.json'));
 if (!fs.existsSync(ARQ_PAL)) console.log('Aviso: sem palavras.json — o vídeo sai sem legenda.');
-const { palavras: brutas, corrigido } = fs.existsSync(ARQ_PAL) ? JSON.parse(fs.readFileSync(ARQ_PAL, 'utf8')) : { palavras: [] };
+const { palavras: brutas, corrigido, personagens: PERSONAGENS } = fs.existsSync(ARQ_PAL) ? JSON.parse(fs.readFileSync(ARQ_PAL, 'utf8')) : { palavras: [] };
 // palavras que já saíram corrigidas (enxugar.mjs / cortes.mjs aplicam as "correcoes" antes): não aplica de novo
 const CORRECOES = corrigido ? {} : CFG.correcoes || {};
 // marcações de som ([Música], (risos)) e laços do Whisper não viram legenda (motor\fala.mjs; mantém os índices das correções)
 const LIXO = descartar(brutas);
 let pal = brutas.map((p, i) => {
   let c = CORRECOES[i]; if (c === undefined) c = {}; if (typeof c === 'string') c = { w: c };
-  return { w: c.w ?? p.w, t0: (c.t0 ?? p.t0) + NARR_INI, t1: (c.t1 ?? p.t1) + NARR_INI, lixo: LIXO.has(i) && CORRECOES[i] === undefined };
+  return { w: c.w ?? p.w, t0: (c.t0 ?? p.t0) + NARR_INI, t1: (c.t1 ?? p.t1) + NARR_INI, q: p.q, lixo: LIXO.has(i) && CORRECOES[i] === undefined };
 }).filter((p) => p.w && !p.lixo);
 // palavra "esticada" pelo reconhecimento: encosta no fim (a fala real costuma estar no fim)
 for (const p of pal) { if (p.t1 - p.t0 > 0.75) p.t0 = p.t1 - 0.45; if (p.t1 - p.t0 < 0.08) p.t1 = p.t0 + 0.08; }
@@ -244,7 +246,7 @@ const blocos = []; let atual = [];
 const fecha = () => { if (atual.length) blocos.push(atual); atual = []; };
 for (const p of pal) {
   const letras = atual.reduce((s, x) => s + x.w.length + 1, 0) + p.w.length;
-  if (atual.length && (atual.length >= MAX_PALAVRAS || letras > MAX_LETRAS || p.t0 - atual.at(-1).t1 > 0.35)) fecha();
+  if (atual.length && (atual.length >= MAX_PALAVRAS || letras > MAX_LETRAS || p.t0 - atual.at(-1).t1 > 0.35 || p.q !== atual.at(-1).q)) fecha();
   atual.push(p);
   if (/[.,!?]$/.test(p.w)) fecha();
 }
@@ -253,10 +255,13 @@ fecha();
 // ------------------------------------------------------------------ legenda .ass
 const tempo = (x) => { x = Math.max(0, x); const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), s = (x % 60).toFixed(2).padStart(5, '0'); return `${h}:${String(m).padStart(2, '0')}:${s}`; };
 const limpa = (w) => { w = w.replace(/[.,]+$/, ''); return TEMA.maiusculas ? w.toLocaleUpperCase('pt-BR') : w; };
-const COR_TXT = corAss(TEMA.cor), COR_DEST = corAss(TEMA.destaque), COR_CAIXA_TXT = corAss(TEMA.caixaTexto);
+const COR_TXT_TEMA = corAss(TEMA.cor), COR_DEST_TEMA = corAss(TEMA.destaque), COR_CAIXA_TXT_TEMA = corAss(TEMA.caixaTexto);
 const COR_REALCE = corAss(/^#[0-9a-f]{6}$/i.test(CFG.legenda?.corRealce || '') ? CFG.legenda.corRealce : '#FF3B3B');
 const CORES = { verde: '&H0045D63A&', vermelho: '&H003B3BFF&', branco: '&H00FFFFFF&', ouro: '&H0000C4FF&' };
 const ev = [];
+// várias vozes: a cor de quem está falando (legenda.cores > a do personagem > a do tema)
+const corDaVoz = (q) => { const c = q && PERSONAGENS && CFG.legenda?.personagens !== false ? CFG.legenda?.cores?.[q] || PERSONAGENS[q]?.cor : null; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : null; };
+const COM_NOMES = !!PERSONAGENS && CFG.legenda?.nomes === true;
 // px de uma medida da fonte (o libass escala a fonte para winAscent+winDescent = tamanho)
 const pxF = (u) => u * LEG_TAM / LEG_MET.altura;
 // caixa arredondada (desenho .ass) de l x a px com cantos de raio r
@@ -271,6 +276,8 @@ if (LEG_ATIVA) blocos.forEach((b, k) => {
   const fim = Math.min(k + 1 < blocos.length ? blocos[k + 1][0].t0 : DUR, b.at(-1).t1 + 0.35);
   const y = DESVIO && b[0].t0 < DESVIO.ate ? DESVIO.y : LEG_Y;
   const palavras = b.map((q) => limpa(q.w));
+  const corVoz = corDaVoz(b[0].q), COR_DEST = corVoz ? corAss(corVoz) : COR_DEST_TEMA, COR_CAIXA_TXT = corVoz ? corAss(textoQueContrasta(corVoz)) : COR_CAIXA_TXT_TEMA;
+  const COR_TXT = corVoz && TEMA.estilo === 'simples' ? COR_DEST : COR_TXT_TEMA; // sem palavra destacada: a frase inteira na cor de quem fala
   // posição de cada palavra na linha (para a caixa): a linha é centralizada em W/2
   const larg = palavras.map((w) => pxF(LEG_MET.largura(w))), espaco = pxF(LEG_MET.largura(' ')) * ESP_FATOR;
   const total = larg.reduce((s, x) => s + x, 0) + espaco * (palavras.length - 1);
@@ -282,6 +289,10 @@ if (LEG_ATIVA) blocos.forEach((b, k) => {
     const cima = linhaBase - capH - padY - (TEMA.maiusculas ? 0 : capH * 0.08);
     return { cx: inicioX[j] + larg[j] / 2, cy: (cima + baixo) / 2, l: larg[j] + padX * 2, a: baixo - cima };
   };
+  if (COM_NOMES && PERSONAGENS[b[0].q] && !PERSONAGENS[b[0].q].narrador) { // nome de quem fala, em cima da legenda (o narrador não tem)
+    const novo = k === 0 || blocos[k - 1][0].q !== b[0].q, tam = Math.round(LEG_TAM * 0.5);
+    ev.push(`Dialogue: 2,${tempo(b[0].t0)},${tempo(fim)},Leg,,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(y - LEG_TAM * 0.92)})\\fs${tam}\\bord${Math.max(2, Math.round(LEG_CONTORNO * 0.7))}\\shad2\\c${COR_DEST}${novo ? '\\fad(120,0)' : ''}}${String(PERSONAGENS[b[0].q].nome).replace(/[{}\\]/g, '')}`);
+  }
   b.forEach((p, i) => {
     const z = i + 1 < b.length ? b[i + 1].t0 : fim;
     const pop = i === 0 && TEMA.estilo !== 'caixa' ? '\\fscx70\\fscy70\\t(0,90,\\fscx108\\fscy108)\\t(90,160,\\fscx100\\fscy100)' : '';
@@ -340,8 +351,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Leg,${LEG_FONTE},${LEG_TAM},${COR_TXT.slice(0, -1)},&H00FFFFFF,${corAss(TEMA.contorno).slice(0, -1)},&H90000000,0,0,0,0,100,100,0,0,1,${LEG_CONTORNO},5,5,60,60,0,1
-Style: Caixa,Arial,10,${COR_DEST.slice(0, -1)},&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,0,6,5,0,0,0,1
+Style: Leg,${LEG_FONTE},${LEG_TAM},${COR_TXT_TEMA.slice(0, -1)},&H00FFFFFF,${corAss(TEMA.contorno).slice(0, -1)},&H90000000,0,0,0,0,100,100,0,0,1,${LEG_CONTORNO},5,5,60,60,0,1
+Style: Caixa,Arial,10,${COR_DEST_TEMA.slice(0, -1)},&H00FFFFFF,&H00000000,&H90000000,0,0,0,0,100,100,0,0,1,0,6,5,0,0,0,1
 Style: Carimbo,Arial Black,${CARIMBO_TAM},&H00FFFFFF,&H00FFFFFF,&H00000000,&HA0000000,0,0,0,0,100,100,0,0,1,11,7,5,40,40,0,1
 Style: Flash,Arial,10,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
 ${EL ? EL.estilos.join('\n') + '\n' : ''}

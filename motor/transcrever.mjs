@@ -2,7 +2,7 @@
 // VolktraEditor — transcreve a fala de um vídeo com o Whisper local (tempo de cada palavra)
 // Uso (na pasta principal do VolktraEditor):
 //   node motor\transcrever.mjs --pasta video-NOME [--video ARQUIVO.mp4] [--modelo Xenova/whisper-small] [--janela 10|20]
-//                              [--paralelo N]
+//                              [--paralelo N] [--saida ARQ.json]   (--saida: grava ali e não mexe no palavras.json; usado pelo personagens.mjs)
 // O vídeo vem do --video ou do "video"/"narracao" do edicao.json (ou do pedido.json). Gera video-NOME\palavras.json
 // Modelos do Whisper ficam em modelos-voz\ (o instalador baixa; senão baixa no primeiro uso).
 //
@@ -73,6 +73,12 @@ async function principal() {
   // tutorial sem narração: a fala sai da gravação de tela já montada (trabalho\tela.mp4, feita pelo tutorial.mjs)
   const fonteRel = arg('video', cfg.narracao || cfg.video || (cfg.tipo === 'tutorial' ? 'trabalho/tela.mp4' : '')
     || pedido.narracao || (pedido.videos?.length > 1 ? 'juntado.mp4' : pedido.videos?.[0]) || '');
+  // várias vozes (motor\personagens.mjs): o palavras.json já diz quem fala cada palavra; transcrever por cima apagaria isso
+  if (arg('video') === undefined && lerJson(path.join(PASTA, 'palavras.json')).origem === 'personagens' && (!cfg.narracao || cfg.narracao === lerJson(path.join(PASTA, 'falas.json')).narracao)) {
+    console.log('A fala deste vídeo já foi reconhecida, com quem fala cada parte (motor\\personagens.mjs). Não precisa transcrever: use o palavras.json e o falas.json. Mudou um áudio? Rode o personagens.mjs de novo.');
+    process.exit(0);
+  }
+  const SAIDA = arg('saida');
   const VIDEO = path.resolve(PASTA, fonteRel);
   if (!fonteRel || !fs.existsSync(VIDEO)) { console.log('Não achei o vídeo/áudio para transcrever:', VIDEO); process.exit(2); }
   const MODELO = arg('modelo', MODELO_PADRAO);
@@ -200,11 +206,11 @@ async function principal() {
   const brutas = inicios.flatMap((ini) => parcial.feitos[ini]?.p || []);
   const palavras = limpar(brutas);
   if (brutas.length - palavras.length) console.log(`Limpeza: ${brutas.length - palavras.length} palavra(s) tiradas (marcações de som e repetições do Whisper).`);
-  fs.writeFileSync(path.join(PASTA, 'palavras.json'), JSON.stringify({ duracao: DUR, texto: palavras.map((p) => p.w).join(' '), palavras }, null, 1));
-  fs.writeFileSync(path.join(TRAB, 'transcricao.json'), JSON.stringify({ chave: CHAVE, fonte: fonteRel, modelo: MODELO, palavras: palavras.length, duracao: DUR, em: new Date().toISOString() }, null, 1));
+  fs.writeFileSync(SAIDA || path.join(PASTA, 'palavras.json'), JSON.stringify({ duracao: DUR, texto: palavras.map((p) => p.w).join(' '), palavras }, null, 1));
+  if (!SAIDA) fs.writeFileSync(path.join(TRAB, 'transcricao.json'), JSON.stringify({ chave: CHAVE, fonte: fonteRel, modelo: MODELO, palavras: palavras.length, duracao: DUR, em: new Date().toISOString() }, null, 1));
   fs.rmSync(parcialArq, { force: true });
   fs.rmSync(audioArq, { force: true }); fs.rmSync(audioInfo, { force: true });
-  console.log(palavras.length, 'palavras ->', path.join(PASTA, 'palavras.json'));
+  console.log(palavras.length, 'palavras ->', SAIDA || path.join(PASTA, 'palavras.json'));
   console.log('FIM ' + JSON.stringify({ palavras: palavras.length, duracao: +DUR.toFixed(1), segundos: Math.round((Date.now() - t0) / 1000) }));
   process.exit(0);
 }

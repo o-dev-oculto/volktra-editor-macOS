@@ -9,6 +9,7 @@ import { exec, spawn, spawnSync } from 'node:child_process';
 import { ffmpeg } from '../motor/dependencias.mjs';
 import { listarFontes, lerNomes, registrar, baixarGoogle, PASTA_FONTES, FONTE_PADRAO } from '../motor/fontes.mjs';
 import { aprimorarVoz } from '../motor/voz.mjs';
+import { nomesNoRoteiro, idDe } from '../motor/personagens.mjs';
 import { lerBiblioteca, importarSom, atualizarSom, tirarDoCatalogo, PASTA_SONS, EXT_AUDIO as EXT_SONS, LIMITES as LIMITES_SONS } from '../motor/sons.mjs';
 import { EFEITOS } from '../motor/efeitos.mjs';
 import { MUSICAS as MUSICAS_PROGRAMA } from '../motor/musica.mjs';
@@ -151,6 +152,16 @@ const TIPOS = {
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
 };
 const EXT_VIDEO = ['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v'];
+// personagens do formulário → pedido.personagens { modo, lista: [{ id, nome, cor, arquivos }], semDono }
+function personagensDoPedido(d) {
+  const lista = [], usados = new Set();
+  for (const p of (Array.isArray(d?.lista) ? d.lista : []).slice(0, 12)) {
+    const nome = String(p?.nome || '').trim().slice(0, 40), base = idDe(nome) || 'personagem'; let id = base;
+    for (let i = 2; usados.has(id); i++) id = `${base}-${i}`;
+    usados.add(id); lista.push({ id, nome: nome || `Personagem ${lista.length + 1}`, ...(/^#[0-9a-f]{6}$/i.test(p?.cor || '') ? { cor: p.cor } : {}), arquivos: [] });
+  }
+  return { modo: d?.modo === 'juntas' ? 'juntas' : 'separadas', lista, semDono: [] };
+}
 const EXT_AUDIO = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm']; // .webm = narração gravada no próprio app (Gravar narração)
 const EXT_IMAGEM = ['.png', '.jpg', '.jpeg', '.webp', '.svg', '.gif']; // materiais de apoio do vídeo animado (cards, ícones, prints)
 
@@ -854,7 +865,7 @@ const servidor = http.createServer(async (req, res) => {
           const maxY = dados.orientacao === 'horizontal' ? 1080 : 1920;
           const y = Number.isFinite(+l.y) && l.y !== null && l.y !== '' ? Math.round(Math.min(maxY - 40, Math.max(40, +l.y))) : null;
           const tamanho = Math.round(Math.min(150, Math.max(60, +l.tamanho || 100)));
-          return { ativa: l.ativa !== false, fonte, y, tamanho, ...limparTema(l) };
+          return { ativa: l.ativa !== false, fonte, y, tamanho, ...limparTema(l), ...(l.personagens === false ? { personagens: false } : {}), ...(l.nomes === true ? { nomes: true } : {}) };
         })(),
         // só no tutorial: passos, de onde vem a fala, efeitos escolhidos e a chamada do final
         ...(dados.formato === 'tutorial' ? {
@@ -867,7 +878,9 @@ const servidor = http.createServer(async (req, res) => {
         // só no vídeo animado (feito do zero): fala, paleta, duração, chamada e materiais de apoio (opcionais)
         ...(dados.formato === 'animado' ? {
           tipo: 'animado',
-          fala: dados.fala === 'narracao' ? 'narracao' : 'nenhuma',
+          fala: ['narracao', 'personagens'].includes(dados.fala) ? 'narracao' : 'nenhuma',
+          // várias vozes (história com personagens): quem é quem; os áudios chegam depois (tipo=voz) → motor\personagens.mjs monta a narração
+          ...(dados.fala === 'personagens' ? { personagens: personagensDoPedido(dados.personagens) } : {}),
           // estilo de edição (motor\visuais.mjs) — o estilo traz paleta, fontes e transições próprias e guia o vídeo;
           // o que o roteiro pedir a mais também entra. 'livre' = sem estilo fixo: o vídeo segue o roteiro (skill video-animado)
           estilo: dados.estilo === 'livre' || ESTILOS[dados.estilo] ? dados.estilo : ESTILO_PADRAO,
@@ -957,14 +970,17 @@ const servidor = http.createServer(async (req, res) => {
       return json(res, 201, { id, pasta: `projetos\\video-${id}`, arquivos: arquivos.map((a) => ({ ...a, chegou: retomada && chegou(pasta, a) })) });
     }
 
-    // envio de arquivo: PUT /api/projetos/<id>/arquivo?nome=x.mp4&tipo=video|narracao|material  (corpo = arquivo bruto)
+    // quem fala no roteiro (tela Vídeo animado, "Várias vozes"): POST { roteiro } → { personagens: [{ id, nome, falas }] }
+    if (rota === '/api/personagens/roteiro' && req.method === 'POST')
+      return json(res, 200, { personagens: nomesNoRoteiro(String(JSON.parse(await lerCorpo(req)).roteiro || '')).slice(0, 12) });
+    // envio de arquivo: PUT /api/projetos/<id>/arquivo?nome=x.mp4&tipo=video|narracao|voz|material  (corpo = arquivo bruto)
     // material = imagem de apoio do vídeo animado → video-<id>\materiais\
     let m = rota.match(/^\/api\/projetos\/([a-z0-9-]+)\/arquivo$/);
     if (m && req.method === 'PUT') {
       const pasta = pastaDoProjeto(m[1]);
       if (!pasta || !fs.existsSync(pasta)) return json(res, 404, { erro: 'Projeto não encontrado.' });
       let nome = nomeSeguro(url.searchParams.get('nome'));
-      const tipo = ['narracao', 'material', 'apresentador'].includes(url.searchParams.get('tipo')) ? url.searchParams.get('tipo') : 'video';
+      const tipo = ['narracao', 'voz', 'material', 'apresentador'].includes(url.searchParams.get('tipo')) ? url.searchParams.get('tipo') : 'video';
       if (!nome) return json(res, 400, { erro: 'Nome de arquivo inválido.' });
       const ext = path.extname(nome).toLowerCase();
       const permitidas = tipo === 'video' ? EXT_VIDEO : ['material', 'apresentador'].includes(tipo) ? EXT_IMAGEM : EXT_AUDIO;

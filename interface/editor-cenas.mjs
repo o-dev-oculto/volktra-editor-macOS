@@ -19,6 +19,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { WINDOWS, matarArvore } from '../motor/plataforma.mjs';
 import { avisarWindows, tituloDo } from './avisos-windows.mjs';
+import { prenderNasFalas } from '../motor/personagens.mjs';
 import { guardar, marcar, voltar, descartar } from './reserva.mjs';
 
 const lerJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { return null; } };
@@ -33,6 +34,9 @@ export function criarEditorCenas({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, 
     const cfg = lerJson(path.join(P, 'edicao.json'));
     if (!cfg) throw Object.assign(new Error('Esse vídeo ainda não foi montado.'), { status: 404 });
     if (cfg.tipo !== 'animado' || !Array.isArray(cfg.cenas)) throw Object.assign(new Error('O Editor de cenas serve para vídeos animados.'), { status: 400 });
+    // cena presa a uma fala ("naFala", várias vozes): a tela trabalha com o tempo dela
+    const falas = cfg.cenas.some((c) => c?.naFala != null) && lerJson(path.join(P, 'falas.json'));
+    if (falas && falas.narracao === cfg.narracao) prenderNasFalas(cfg.cenas, falas.falas, cfg.narracaoInicio ?? 0.25);
     return { P, cfg };
   }
   const ocupadoPeloClaude = (id) => ['editando', 'na-fila'].includes(editorClaude.status(id));

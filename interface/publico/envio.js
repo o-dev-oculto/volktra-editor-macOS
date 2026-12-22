@@ -2,7 +2,7 @@
 // GET /api/projetos/<id>/envio diz o que falta; o usuário escolhe os arquivos de novo e só o que falta é enviado.
 const EV = (() => {
   const m = $('#m-envio'), corpo = $('#ev-corpo'), btn = $('#ev-enviar'), erro = $('#ev-erro');
-  const NOMES = { video: 'vídeo', narracao: 'narração', material: 'material', apresentador: 'pose do personagem', webcam: 'webcam' };
+  const NOMES = { video: 'vídeo', narracao: 'narração', voz: 'voz de personagem', material: 'material', apresentador: 'pose do personagem', webcam: 'webcam' };
   let id = null, d = null, escolhidos = new Map(), enviando = false;
   const chaveDe = (a) => a.tipo + '/' + a.salvo;
   const fechar = () => { if (enviando) return; m.classList.add('escondido'); id = null; if (naLista()) carregarLista(); };

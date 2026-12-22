@@ -9,6 +9,8 @@ description: Áudio do VolktraEditor — aprimorar a narração (voz.mjs), efeit
 > importou (`node motor\sons.mjs`, `node motor\efeitos.mjs`); com ela, veja os pacotes novos em `premium\docs\kit.md`.
 
 ## Narração do usuário → aprimorar antes de usar
+> Várias vozes (um áudio por personagem): `motor\personagens.mjs` corta, monta e iguala o volume (-18 LUFS cada voz). Ver a skill **video-animado**.
+
 ```
 node motor\voz.mjs --pasta voz-<nome> --estilo cinema --ruido auto --pausas encurtar
 ```

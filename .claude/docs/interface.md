@@ -82,7 +82,8 @@
   `Get-ChildItem`, `Get-Content`). Código: **`interface\edicao-claude.mjs`**.
   **Antes do Claude, o próprio app** (sem IA) junta os vídeos e reconhece a fala nos formatos cortes / somente vídeo / vídeo +
   narração (`prepararFala`): andamento de 10 em 10% com o tempo que falta, cancelar continua de onde parou, e se o `palavras.json`
-  já é do mesmo arquivo pula. O prompt avisa o Claude para não transcrever de novo, não deixar comando esperando em segundo plano
+  já é do mesmo arquivo pula. No animado com **Várias vozes** (`pedido.personagens`, `prepararVozes`) ele roda o `motor\personagens.mjs`: um áudio por
+  personagem (envio `tipo=voz` → pasta `vozes\`) vira uma narração só. Tela: `criarVozes` no index.html; nomes do roteiro: `POST /api/personagens/roteiro`. O prompt avisa o Claude para não transcrever de novo, não deixar comando esperando em segundo plano
   e usar `folha.mjs --quadros 8` em vídeo longo.
   Um vídeo por vez (fila), botão cancelar (mata o processo e o que ele abriu), andamento ao vivo num painel,
   resumo final com dúvidas/avisos e campo **"Quer mudar alguma coisa?"** (pede um ajuste = nova rodada com o pedido do usuário).

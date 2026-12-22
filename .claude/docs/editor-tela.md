@@ -34,6 +34,7 @@ Botão **🎬 Editor de cenas** em Meus vídeos (vídeos animados já gerados). 
   Ações: apagar, duplicar, mover ↑↓, cena nova (texto, título, lista, número, alerta, pergunta, final).
 - **Com narração as cenas seguem a fala**: a borda muda só a troca entre a cena e a próxima (o total não muda), apagar faz a vizinha
   ocupar o tempo, "duplicar" vira **✂ Dividir em duas** e mover ↑↓ fica desligado (também quando alguma cena tem `t` fixo).
+  Cena com `naFala` (várias vozes) aparece no tempo da fala; depois de **Aplicar** o tempo fica gravado em `t`.
   Sem narração, mudar a duração/apagar/duplicar empurra as cenas seguintes e os `carimbos`/`sons` avulsos andam junto.
 - Cada mudança pede `--estimar` (500 ms depois): o motor devolve os tempos de verdade de cada cena e quantos pedaços mudam; o rodapé
   mostra "Vai desenhar N de M pedaços · ~X". **Aplicar e gerar** guarda o edicao.json anterior em `trabalho\edicao-antes-do-editor.json`,

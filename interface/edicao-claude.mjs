@@ -98,7 +98,20 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
   // a IA escolhida está instalada? (cache em interface\ias.mjs)
   const claudeInstalado = () => iaInstalada(escolhaIA().ia);
 
+  // VÁRIAS VOZES (história com personagens): o app já montou a narração (motor\personagens.mjs) ou diz à IA o que faltou
+  function promptVozes(id) {
+    let f = null; try { f = JSON.parse(fs.readFileSync(path.join(pasta(id), 'falas.json'), 'utf8')); } catch {}
+    const cmd = `node motor\\personagens.mjs --pasta video-${id}`;
+    return ['VÁRIAS VOZES: a história tem um áudio por personagem (pedido.personagens). Siga "Várias vozes" da skill video-animado. NÃO rode transcrever.mjs.',
+      ...(f ? [`O app JÁ montou a narração na ordem do roteiro: no edicao.json use "narracao": "${f.narracao}" e copie a "legenda" do pedido. O palavras.json já tem o texto certo`,
+        `e quem fala; ${cmd} --falas lista as falas com o tempo. Use "naFala": N nas cenas (em vez de "t") e mostre na tela quem está falando.`,
+        ...(f.faltando?.length || f.avisos?.length ? ['Leve estes avisos para a última mensagem:', ...(f.faltando || []).map((x) => `- falta o áudio da fala ${x.n}, ${x.nome}: «${x.txt}»`), ...(f.avisos || []).map((a) => '- ' + a)] : [])]
+      : ['A narração ainda NÃO foi montada: o roteiro não diz quem fala cada parte (ou não bateu com os áudios). Os textos que o Whisper ouviu em cada áudio estão em',
+        `trabalho\\vozes\\*.json. Escreva dialogo.txt na pasta do vídeo (uma fala por linha, "NOME: fala", na ordem da história, sem mudar o que foi falado) e rode ${cmd}.`])];
+  }
+
   function montarPrompt(id, ajuste, temSaida, est = {}) {
+    const variasVozes = (() => { try { return !!JSON.parse(fs.readFileSync(path.join(pasta(id), 'pedido.json'), 'utf8')).personagens?.lista?.length; } catch { return false; } })();
     const base = [
       'Você está rodando SOZINHO, chamado pelo botão "Editar agora" da interface do VolktraEditor.',
       'Não há ninguém para responder perguntas: nunca pergunte nada, decida da melhor forma e anote as dúvidas.',
@@ -116,7 +129,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       'Nunca deixe comando rodando em segundo plano para esperar depois: rode e espere terminar. O fim de um script é o código de saída',
       '(nunca procure "erro" no texto da saída: a fala do vídeo pode ter "erro"/"errou").',
       'Vídeo longo (mais de 10 min): para olhar o enquadramento use  node motor\\folha.mjs --pasta video-X --de <vídeo> --quadros 8  (rápido).',
-      ...(fs.existsSync(path.join(pasta(id), 'palavras.json')) ? [
+      ...(variasVozes ? promptVozes(id) : fs.existsSync(path.join(pasta(id), 'palavras.json')) ? [
         'A FALA JÁ FOI RECONHECIDA pelo app antes de te chamar: o palavras.json está pronto (trabalho\\transcricao.json diz de qual arquivo).',
         'NÃO rode transcrever.mjs de novo (a não ser que você troque o arquivo de onde sai a fala). Vá direto para conferir/corrigir o texto.',
       ] : []),
@@ -236,6 +249,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     const cmd = String(inp.command || '');
     const arq = inp.file_path ? path.basename(inp.file_path) : '';
     if (/transcrever\.mjs/.test(cmd)) return 'Reconhecendo a fala (Whisper)';
+    if (/personagens\.mjs/.test(cmd)) return /--falas/.test(cmd) ? 'Vendo o tempo de cada fala' : 'Montando as vozes dos personagens';
     if (/tutorial\.mjs/.test(cmd)) return /--ate\s+tela/.test(cmd) ? 'Juntando a gravação de tela' : 'Gerando o vídeo tutorial';
     if (/animado\.mjs/.test(cmd)) return /--previa/.test(cmd) ? 'Desenhando a prévia das cenas' : /--tempos/.test(cmd) ? 'Calculando o tempo das cenas' : /--t\s/.test(cmd) ? 'Olhando um quadro de perto' : 'Desenhando o vídeo animado';
     if (/fundo\.mjs/.test(cmd)) return /--previa/.test(cmd) ? 'Olhando a prévia do fundo novo' : 'Trocando o fundo / escondendo o rosto';
@@ -298,12 +312,46 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     });
   }
 
+  /** andamento do reconhecimento da fala (linhas PROGRESSO do transcrever.mjs): barra da tela + uma linha a cada 10% */
+  function progressoFala(id, e) {
+    let ultimoMarco = -1;
+    const min = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.round(s % 3600 / 60)).padStart(2, '0')} min` : s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
+    return (l) => {
+      const m = l.match(/^PROGRESSO (\{.*\})$/); if (!m) return;
+      let d; try { d = JSON.parse(m[1]); } catch { return; }
+      const pct = Math.floor(d.feitos / Math.max(1, d.total) * 100);
+      e.progresso = { etapa: 'fala', pct, ...d };
+      // uma linha a cada 10% (a barra da tela usa e.progresso)
+      if (Math.floor(pct / 10) > ultimoMarco) {
+        ultimoMarco = Math.floor(pct / 10);
+        etapa(e, 'sistema', `Reconhecendo a fala: ${pct}% (${min(d.segundosVideo)} de ${min(d.duracao)})${d.restante ? ` · falta ~${min(d.restante)}` : ''}`);
+      }
+      gravar(id);
+    };
+  }
+
+  /** várias vozes: reconhece cada áudio, corta e monta a narração na ordem do roteiro (motor\personagens.mjs, sem IA) */
+  async function prepararVozes(id, e, P) {
+    etapa(e, 'acao', 'Montando as vozes dos personagens na ordem do roteiro (no seu computador, sem IA)'); gravar(id);
+    fs.rmSync(path.join(P, 'falas.json'), { force: true }); // só vale a montagem desta vez
+    const r = await rodarMotor(id, e, 'personagens.mjs', ['--pasta', P], progressoFala(id, e));
+    delete e.progresso;
+    if (e.cancelado) return false;
+    if (r.codigo === 1 || r.codigo === -1) { e.erro = 'Não consegui montar as vozes dos personagens: ' + r.ultimas.slice(-3).join(' ').slice(0, 400); return false; }
+    if (r.codigo !== 0) { etapa(e, 'sistema', r.codigo === 3 ? 'O roteiro não diz quem fala cada parte: a IA vai organizar as falas.' : r.codigo === 2 ? 'Faltam áudios dos personagens.' : 'As falas não bateram com o roteiro: a IA vai organizar.'); gravar(id); return true; }
+    let f = null; try { f = JSON.parse(fs.readFileSync(path.join(P, 'falas.json'), 'utf8')); } catch {}
+    if (f) etapa(e, 'sistema', `Vozes montadas: ${f.falas.length} falas de ${new Set(f.falas.map((x) => x.quem)).size} vozes.${f.faltando.length ? ` Falta o áudio de ${f.faltando.length} fala(s).` : ''} Agora a IA monta as cenas.`);
+    for (const a of f?.avisos || []) etapa(e, 'sistema', a);
+    gravar(id); return true;
+  }
+
   /** juntar vídeos e reconhecer a fala (só nos formatos com fala de vídeo: cortes, somente vídeo, vídeo + narração) */
   async function prepararFala(id, e) {
     if (PREFIXO !== 'video-' || opcoes.prompt) return true;
     const P = pasta(id);
     let p; try { p = JSON.parse(fs.readFileSync(path.join(P, 'pedido.json'), 'utf8')); } catch { return true; }
     const formato = p.tipo === 'cortes' ? 'cortes' : p.formato;
+    if (formato === 'animado' && p.personagens?.lista?.length) return prepararVozes(id, e, P);
     if (!['cortes', 'somente-video', 'video-narracao'].includes(formato)) return true;
     if (p.animado) { // cortes em pé de um vídeo ANIMADO: a fala vem da narração do próprio animado (motor\cortes-animado.mjs)
       etapa(e, 'acao', 'Preparando o vídeo animado (fala e vídeo pronto, sem reconhecer de novo)'); gravar(id);
@@ -340,20 +388,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     }
     const retomando = fs.existsSync(path.join(P, 'trabalho', 'transcricao-parcial.json'));
     etapa(e, 'acao', retomando ? 'Reconhecendo a fala (Whisper) — continuando de onde parou' : 'Reconhecendo a fala (Whisper, no seu computador)'); gravar(id);
-    let ultimoMarco = -1;
-    const min = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.round(s % 3600 / 60)).padStart(2, '0')} min` : s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
-    const r = await rodarMotor(id, e, 'transcrever.mjs', ['--pasta', P, '--video', fonte, ...(opcoes.dispositivoFala ? ['--dispositivo', opcoes.dispositivoFala()] : [])], (l) => {
-      const m = l.match(/^PROGRESSO (\{.*\})$/); if (!m) return;
-      let d; try { d = JSON.parse(m[1]); } catch { return; }
-      const pct = Math.floor(d.feitos / Math.max(1, d.total) * 100);
-      e.progresso = { etapa: 'fala', pct, ...d };
-      // uma linha a cada 10% (a barra da tela usa e.progresso)
-      if (Math.floor(pct / 10) > ultimoMarco) {
-        ultimoMarco = Math.floor(pct / 10);
-        etapa(e, 'sistema', `Reconhecendo a fala: ${pct}% (${min(d.segundosVideo)} de ${min(d.duracao)})${d.restante ? ` · falta ~${min(d.restante)}` : ''}`);
-      }
-      gravar(id);
-    });
+    const r = await rodarMotor(id, e, 'transcrever.mjs', ['--pasta', P, '--video', fonte, ...(opcoes.dispositivoFala ? ['--dispositivo', opcoes.dispositivoFala()] : [])], progressoFala(id, e));
     delete e.progresso;
     if (e.cancelado) return false;
     if (r.codigo !== 0) { e.erro = 'O reconhecimento da fala parou: ' + r.ultimas.slice(-3).join(' ').slice(0, 400); return false; }

@@ -13,6 +13,8 @@ conferida com atenção — legenda errada é o erro que o público mais nota.
 node motor\transcrever.mjs --pasta video-<nome>
 ```
 - Usa a `narracao` do `edicao.json` se tiver; senão o `video`. No tutorial sem narração: `trabalho\tela.mp4`.
+- História com **várias vozes** (`pedido.personagens`): quem reconhece e monta é o `node motor\personagens.mjs --pasta video-X`, com o texto do roteiro na legenda
+  (skill **video-animado**, "Várias vozes"). O transcrever não passa por cima do `palavras.json` dele.
 - Padrão: `Xenova/whisper-small`, pedaços de 10 s (vídeo de mais de 10 min: 20 s). **Não usar `whisper-base`** (devolve 0 palavras).
 - Roda 3 pedaços ao mesmo tempo e **retoma de onde parou** se for interrompido. O fim é o código de saída (0 = ok) e a linha
   `FIM {...}`; nunca procure "erro" no texto da saída (a fala pode ter "errou"). Não rode em segundo plano para esperar depois.

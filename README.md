@@ -171,6 +171,7 @@ Os tipos de slide: capa, texto, lista, passos, número, citação, comparação,
 | 🔄 | **Cortes de animados deitados** | Um vídeo animado horizontal vira Shorts **redesenhados** em pé (não é só um recorte) |
 | 🖥️ | **Vídeo tutorial** | Gravação de tela vira passo a passo: "PASSO N DE X", câmera com zoom, setas, cliques, destaques e borrão de dados pessoais |
 | ✨ | **Vídeo animado do zero** | Só com o roteiro: títulos, listas, números que contam, gráficos, tabelas, comparações, terminal, elementos 3D… |
+| 🎭 | **Histórias com várias vozes** | No vídeo animado: um áudio por personagem; o programa separa as falas, monta na ordem do roteiro e pinta a legenda na cor de cada um |
 | 🖼️ | **Carrossel / post** | Slides em imagem para o feed (1080×1350) ou Stories (1080×1920) + legenda do post com hashtags |
 | 🏷️ | **Thumbnail e capa** | Thumbnail do YouTube (1280×720) e capa de Reels/TikTok (1080×1920) |
 | 🧩 | **Editor de linha do tempo** | Ajuste fino depois que o vídeo ficou pronto: cortar trechos, mover textos, trocar palavra da legenda — sem gastar a IA |

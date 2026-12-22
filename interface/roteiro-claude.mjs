@@ -53,6 +53,8 @@ function montarPrompt(d, perfil = null) {
     '- Frases curtas, faladas, fáceis de ler em voz alta. Uma ideia por frase. Ritmo: algo novo a cada 3 a 6 segundos.',
     '- Respeite a duração pedida (conte as palavras).',
     '- Se citar números, leis, preços ou datas, marque com [CONFERIR] para o usuário verificar.',
+    ...(d.tipo === 'animado' || d.tipo === 'narracao' ? ['- História com personagens que falam: cada fala numa linha com o nome antes, "MARIA: a fala dela" (o narrador é "NARRADOR:"), sempre com o mesmo nome; o que',
+      '  não é falado fica em linhas "Na tela:". É assim que o programa junta a voz de cada personagem.'] : []),
     '',
     'FORMATO DA RESPOSTA (texto simples, sem tabelas, sem markdown com # ou **):',
     'TÍTULO: <título curto do vídeo>',

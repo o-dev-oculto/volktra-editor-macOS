@@ -18,8 +18,23 @@ O trabalho do Claude é **transformar o roteiro em cenas** no `edicao.json` — 
 > **Marca** (`pedido.marca`): copie `"marca": "<id>"` para o edicao.json. Logo, vinhetas e (animado/carrossel) cores, fontes e @ saem sozinhos
 > (motormarca.mjs). Use as `hashtags` do pedido na legenda do post. O que o pedido trouxer explícito (cores, fonte, chamada) vence a marca.
 
+## Várias vozes (história com mais de um personagem)
+Cada personagem tem o próprio áudio (`pedido.personagens.lista`) e o roteiro diz quem fala (`MARIA: Você ouviu isso?`).
+`node motor\personagens.mjs --pasta video-X` reconhece cada áudio, corta fala por fala, monta tudo na ordem do roteiro com as vozes no mesmo
+volume (`narracao_montada.wav`) e grava `palavras.json` (texto certo do roteiro + quem fala) e `falas.json`. Pelo "Editar agora" o app já fez isso.
+1. No edicao.json: `"narracao": "narracao_montada.wav"` (áudio único com todos: o nome que ele imprime) + a `legenda` do pedido.
+   Nunca `transcrever.mjs` (perderia quem fala). `--falas` lista as falas com número e tempo.
+2. Cada cena: **`"naFala": 7`** (entra junto com a fala 7) no lugar do `t`. Troque de cena quando muda quem fala ou o que acontece.
+3. **Mostre quem está falando**: `avatar` com `"voz": "maria"` em cada personagem (a boca mexe só na fala dele) e a câmera nele
+   (`"foco": 1`); `conversa` com `"vozA": "maria", "vozB": "joao"`; sem o kit, `apresentador.poses` com uma imagem por personagem +
+   `"pose": "maria"` na cena. O mesmo personagem com o mesmo visual do começo ao fim.
+4. A legenda já sai na cor de cada um. `legenda.nomes: true` = nome em cima · `legenda.cores: { "maria": "#FF5C8A" }` · `legenda.personagens: false` = uma cor só.
+5. Ajustes: `"pausaFalas": 0.4` (entre falas), `"pausas": { "7": 1.5 }` (silêncio antes da fala 7), `"volume": 0.8` num personagem → rode de novo (rápido:
+   os áudios já reconhecidos ficam guardados). Roteiro que não diz quem fala (código 3 ou 4): escreva `dialogo.txt` ("NOME: fala", na ordem) e rode.
+6. Última mensagem: falas sem áudio, falas marcadas CONFERIR e os avisos que ele imprimiu.
+
 ## Passo a passo
-1. Leia `pedido.json` e `roteiro.txt`: `fala` (narracao | nenhuma), `visual`, `duracao` (auto | 30 | 60 | 90 | 180 s),
+1. Leia `pedido.json` e `roteiro.txt`: `fala` (narracao | nenhuma), `personagens` (história com várias vozes: ver "Várias vozes"), `visual`, `duracao` (auto | 30 | 60 | 90 | 180 s),
    `chamadaFinal`, `musica`, `orientacao`, `legenda`, `materiais` (imagens em `materiais\`). **Olhe cada material**
    (Read na imagem) para saber o que é e onde encaixa.
 2. Escreva o roteiro das cenas (ver "Critério"). Se o roteiro for só um assunto, escreva você o conteúdo.
@@ -30,6 +45,7 @@ O trabalho do Claude é **transformar o roteiro em cenas** no `edicao.json` — 
    `node motor\conferir.mjs --pasta video-X --palavras` (skill **escutar-fala**: corrigir em `correcoes`). Depois dê a
    cada cena um `t` = início da frase que fala dela (tempo do `palavras.json` + `narracaoInicio` 0,25, entrando ~0,15 s antes)
    e, nas listas, `ts` com o tempo em que cada item é falado. Copie o bloco `legenda` do pedido.
+   **Várias vozes** (`pedido.personagens`): NÃO rode o transcrever; siga "Várias vozes" acima.
    **Sem narração**: não use `t`; o motor calcula pelo tempo de leitura. Para bater a `duracao` pedida, rode
    `node motor\animado.mjs --pasta video-X --tempos` e ajuste `ritmo` (0,8–1,3) ou `dur` de algumas cenas.
 5. `node motor\animado.mjs --pasta video-X --previa` → `trabalho\previa-*.jpg` (1 quadro por cena, segundos).

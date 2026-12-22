@@ -1257,6 +1257,9 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
 7. Final: &quot;Segue pra mais dicas!&quot;"></textarea>
         <div class="atalhos" data-roteiro="a-roteiro">
           <button class="chip" data-txt="- Título de abertura: &quot;___&quot;">+ Título</button>
+          <button class="chip" data-txt="NARRADOR: ___
+MARIA: ___
+JOÃO: ___">+ Falas de personagens</button>
           <button class="chip" data-txt="- Número grande: ___ (ex.: R$ 5.000, 27,5%)">+ Número grande</button>
           <button class="chip" data-txt="- Lista: ___, ___, ___">+ Lista</button>
           <button class="chip" data-txt="- Comparação: ___ x ___">+ Comparação</button>
@@ -1294,7 +1297,12 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
             <b>Minha narração</b>
             <span>Gravei a fala do roteiro. As cenas entram junto com a fala e a legenda sai dela.</span>
           </button>
+          <button class="opcao" data-v="personagens">
+            <b>Várias vozes</b>
+            <span>História com personagens: cada um com o seu áudio. O programa corta e monta as falas na ordem do roteiro.</span>
+          </button>
         </div>
+        <div id="a-bloco-vozes" class="escondido" style="margin-top:16px"></div>
         <div id="a-bloco-narracao" class="escondido" style="margin-top:16px">
           <div class="soltar" id="a-soltar-audio">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
@@ -3180,6 +3188,103 @@ function criarNarracao(zona, alvo, aoMudar) {
   return n;
 }
 
+/* várias vozes (história com personagens): quem é quem + os áudios de cada um → pedido.personagens (motor\personagens.mjs monta a narração).
+   itens = [{ arquivo, quem }] (quem = nº do personagem; null = o programa descobre pela fala) */
+function criarVozes(alvo, { roteiro, aoMudar }) {
+  const CORES = ['#FFE500', '#FF5C8A', '#00D1FF', '#22F23C', '#FF8A3D', '#B98CFF', '#3AD6C5', '#FF4D4D'];
+  const st = { modo: 'separadas', lista: [], soltos: [], cores: true, nomes: false, msg: '' };
+  alvo.innerHTML = `
+    <div class="atalhos unico" id="a-vozes-modo" style="margin-top:0">
+      <button class="chip sel" data-v="separadas">Um áudio para cada personagem</button>
+      <button class="chip" data-v="juntas">Um áudio só, com todos</button>
+    </div>
+    <p class="dica" style="margin:12px 0">No roteiro, escreva o nome de quem fala antes de cada fala: <b>MARIA: Você ouviu isso?</b> É assim que o programa sabe de quem é cada parte. <span class="vz-sep">Cada pessoa grava as falas dela em sequência, num áudio só, ou um áudio por fala: a ordem não importa.</span></p>
+    <div class="vz-lista"></div>
+    <div class="vz-botoes"><button class="botao fantasma vz-achar" type="button">Achar os personagens no roteiro</button><button class="botao fantasma vz-add" type="button">+ Personagem</button><span class="dica vz-msg" role="status"></span></div>
+    <div class="vz-sep">
+      <div class="soltar vz-todos"><div><b>Ou solte todos os áudios aqui</b></div><small>Descubro de quem é cada um pelo nome do arquivo (maria.mp3) ou pela fala</small></div>
+      <div class="arquivos vz-soltos"></div>
+    </div>
+    <label class="ig-check" style="margin-top:14px"><input type="checkbox" class="vz-cores" checked> Legenda na cor de cada personagem</label>
+    <label class="ig-check"><input type="checkbox" class="vz-nomes"> Mostrar o nome de quem está falando em cima da legenda</label>`;
+  const q = (s) => $(s, alvo), chave = (s) => slug(s || '');
+  const mudou = () => { desenhar(); aoMudar(); };
+  const novo = (nome = '') => ({ nome, cor: /^(narrador|narradora|narracao)$/.test(chave(nome)) ? '#FFFFFF' : CORES.find((c) => !st.lista.some((p) => p.cor === c)) || CORES[st.lista.length % CORES.length], itens: [] });
+  const item = (f) => { const it = { arquivo: f, meta: null }, a = new Audio(URL.createObjectURL(f)); a.onloadedmetadata = () => { URL.revokeObjectURL(a.src); if (Number.isFinite(a.duration)) { it.meta = { dur: a.duration }; desenhar(); } }; return it; };
+  const todos = () => [...st.lista.flatMap((p) => p.itens), ...st.soltos];
+  const repetido = (f) => todos().some((x) => x.arquivo.name === f.name && x.arquivo.size === f.size);
+  function linhaArquivo(it, tirar) {
+    const el = document.createElement('div'); el.className = 'arquivo audio';
+    el.innerHTML = `<div class="arq-info"><div class="arq-nome">${esc(it.arquivo.name)}</div><div class="arq-meta">${it.meta ? tempo(it.meta.dur) + ' · ' : ''}${tamanho(it.arquivo.size)}</div><div class="barra escondido"><i></i></div></div><button class="remover" type="button" title="Remover">✕</button>`;
+    $('.remover', el).onclick = () => { tirar(); mudou(); };
+    it.barra = $('.barra', el); return el;
+  }
+  function desenhar() {
+    const foco = document.activeElement?.closest?.('.vz-pers') ? [[...q('.vz-lista').children].indexOf(document.activeElement.closest('.vz-pers')), document.activeElement.selectionStart] : null;
+    alvo.querySelectorAll('.vz-sep').forEach((x) => x.classList.toggle('escondido', st.modo === 'juntas'));
+    q('.vz-lista').innerHTML = '';
+    st.lista.forEach((p, i) => {
+      const el = document.createElement('div'); el.className = 'vz-pers';
+      el.innerHTML = `<div class="vz-topo"><input type="color" value="${p.cor}" title="Cor da legenda deste personagem" aria-label="Cor da legenda"><input class="campo" maxlength="40" placeholder="Nome igual ao do roteiro (ex.: Maria)" value="${esc(p.nome)}" aria-label="Nome do personagem">${p.falas ? `<small>${p.falas} ${p.falas === 1 ? 'fala' : 'falas'}</small>` : ''}<button class="remover" type="button" title="Tirar personagem">✕</button></div>
+        <div class="vz-audios"><div class="arquivos"></div><div class="soltar vz-soltar"><div>${p.itens.length ? '+ outro áudio' : '<b>Áudio deste personagem</b>'}</div></div></div>`;
+      $('input[type=color]', el).oninput = (e) => { p.cor = e.target.value; };
+      $('.campo', el).oninput = (e) => { p.nome = e.target.value; delete p.falas; aoMudar(); };
+      $('.vz-topo .remover', el).onclick = () => { st.soltos.push(...p.itens); st.lista.splice(i, 1); mudou(); };
+      $('.vz-audios', el).classList.toggle('escondido', st.modo === 'juntas');
+      p.itens.forEach((it, k) => $('.arquivos', el).append(linhaArquivo(it, () => p.itens.splice(k, 1))));
+      ligarSoltar($('.vz-soltar', el), ehAudio, true, (fs) => { for (const f of fs) if (!repetido(f)) p.itens.push(item(f)); mudou(); });
+      q('.vz-lista').append(el);
+    });
+    q('.vz-soltos').innerHTML = '';
+    st.soltos.forEach((it, k) => { const el = linhaArquivo(it, () => st.soltos.splice(k, 1)); $('.arq-meta', el).append(' · descubro de quem é pela fala'); q('.vz-soltos').append(el); });
+    q('.vz-msg').textContent = st.msg;
+    if (foco && foco[0] >= 0) { const c = $$('.vz-pers .vz-topo .campo', alvo)[foco[0]]; if (c) { c.focus(); try { c.setSelectionRange(foco[1], foco[1]); } catch {} } }
+  }
+  // áudio solto com o nome de um personagem ("maria-02.mp3") vai para ele
+  function distribuir() {
+    st.soltos = st.soltos.filter((it) => {
+      const n = chave(it.arquivo.name.replace(/\.[^.]+$/, '')), p = st.lista.filter((x) => { const c = chave(x.nome); return c && (n === c || n.startsWith(c + '-') || n.endsWith('-' + c)); }).sort((a, b) => chave(b.nome).length - chave(a.nome).length)[0];
+      if (p) p.itens.push(it); return !p;
+    });
+  }
+  async function achar(avisar = true) {
+    if (!roteiro().trim()) { if (avisar) { st.msg = 'Escreva o roteiro primeiro (passo 3).'; desenhar(); } return; }
+    let d = null; try { const r = await fetch('/api/personagens/roteiro', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ roteiro: roteiro() }) }); if (r.ok) d = await r.json(); } catch {}
+    if (!d) { st.msg = 'O programa aberto é de antes desta novidade. Feche, espere uns 30 segundos e abra de novo.'; return desenhar(); }
+    st.lista = st.lista.filter((p) => p.nome.trim() || p.itens.length);
+    for (const x of d.personagens) { let p = st.lista.find((y) => chave(y.nome) === chave(x.nome)); if (!p) st.lista.push(p = novo(x.nome)); p.falas = x.falas; }
+    if (!st.lista.length) st.lista.push(novo(), novo());
+    st.msg = d.personagens.length ? '' : avisar ? 'Não achei nomes antes das falas. Escreva "MARIA: a fala dela", ou ponha os personagens aqui e a IA organiza as falas.' : '';
+    distribuir(); mudou();
+  }
+  q('.vz-achar').onclick = () => achar();
+  q('.vz-add').onclick = () => { st.lista.push(novo()); st.msg = ''; mudou(); $$('.vz-pers .vz-topo .campo', alvo).at(-1)?.focus(); };
+  q('.vz-cores').onchange = (e) => { st.cores = e.target.checked; }; q('.vz-nomes').onchange = (e) => { st.nomes = e.target.checked; };
+  $$('#a-vozes-modo .chip', alvo).forEach((c) => c.onclick = () => { escolherUnico(q('#a-vozes-modo'), c.dataset.v); st.modo = c.dataset.v; mudou(); });
+  ligarSoltar(q('.vz-todos'), ehAudio, true, (fs) => { for (const f of fs) if (!repetido(f)) st.soltos.push(item(f)); distribuir(); mudou(); });
+  const marcar = () => { q('.vz-cores').checked = st.cores; q('.vz-nomes').checked = st.nomes; };
+  return {
+    get modo() { return st.modo; },
+    abrir() { desenhar(); if (!st.lista.length) achar(false); },
+    faltando() {
+      const l = st.lista.filter((p) => p.nome.trim() || p.itens.length), nomes = l.map((p) => chave(p.nome));
+      if (!l.length) return 'Diga quem são os personagens (clique em "Achar os personagens no roteiro").';
+      if (nomes.some((n) => !n)) return 'Escreva o nome de cada personagem.';
+      if (new Set(nomes).size < nomes.length) return 'Dois personagens estão com o mesmo nome.';
+      if (st.modo === 'juntas') return null;
+      if (!todos().length) return 'Anexe os áudios dos personagens.';
+      const sem = l.filter((p) => !p.itens.length); if (sem.length && !st.soltos.length) return `Falta o áudio de ${sem.map((p) => p.nome.trim()).join(', ')}.`;
+      return null;
+    },
+    valor() { const l = st.lista.filter((p) => p.nome.trim() || p.itens.length); return { modo: st.modo, lista: l.map((p) => ({ nome: p.nome.trim(), cor: p.cor })) }; },
+    legenda: () => ({ ...(st.cores ? {} : { personagens: false }), ...(st.nomes ? { nomes: true } : {}) }),
+    itens() { if (st.modo === 'juntas') return []; const l = st.lista.filter((p) => p.nome.trim() || p.itens.length); return [...l.flatMap((p, i) => p.itens.map((it) => Object.assign(it, { quem: i }))), ...st.soltos.map((it) => Object.assign(it, { quem: null }))]; },
+    lerRascunho: () => ({ modo: st.modo, cores: st.cores, nomes: st.nomes, lista: st.lista.map(({ nome, cor }) => ({ nome, cor })) }),
+    porRascunho(x) { Object.assign(st, { modo: x.modo === 'juntas' ? 'juntas' : 'separadas', cores: x.cores !== false, nomes: !!x.nomes, lista: (x.lista || []).map((p) => ({ ...novo(p.nome), cor: p.cor || '#FFE500' })) }); escolherUnico(q('#a-vozes-modo'), st.modo); marcar(); mudou(); },
+    limpar() { Object.assign(st, { modo: 'separadas', lista: [], soltos: [], cores: true, nomes: false, msg: '' }); escolherUnico(q('#a-vozes-modo'), 'separadas'); marcar(); desenhar(); },
+  };
+}
+
 /* webcam por cima (picture-in-picture): opções → pedido.webcam; o arquivo vai pela rota própria /api/projetos/<id>/webcam.
    A prévia imita o editar.mjs (filtroWebcam): mesmo tamanho, cantos, safe zones e borda. */
 function criarWebcam(alvo, { orientacao = () => 'vertical', video = () => null } = {}) {
@@ -3364,10 +3469,10 @@ function enviarArquivo(id, item, tipo, salvo = item.arquivo.name) {
     x.send(item.arquivo);
   });
 }
-async function enviarPedido(form, dados, videos, narracao, materiais = [], poses = [], webcam = null) {
+async function enviarPedido(form, dados, videos, narracao, materiais = [], poses = [], webcam = null, vozes = []) {
   const btn = $('.enviar', form), rot = $('.enviar span', form), erro = $('.erro-msg', form);
   btn.disabled = true; rot.textContent = 'Enviando…'; erro.textContent = '';
-  const envio = [...videos.map(item => ({ item, tipo: 'video' })), ...(narracao ? [{ item: narracao, tipo: 'narracao' }] : []), ...materiais.map(item => ({ item, tipo: 'material' })),
+  const envio = [...videos.map(item => ({ item, tipo: 'video' })), ...(narracao ? [{ item: narracao, tipo: 'narracao' }] : []), ...vozes.map(item => ({ item, tipo: 'voz' })), ...materiais.map(item => ({ item, tipo: 'material' })),
     ...poses.map(item => ({ item, tipo: 'apresentador' })), ...(webcam ? [{ item: webcam, tipo: 'webcam' }] : [])];
   let criado = null;
   try {
@@ -3375,7 +3480,7 @@ async function enviarPedido(form, dados, videos, narracao, materiais = [], poses
     if (selMarca && dados.marca === undefined) dados.marca = selMarca.value; // marca (Brand Kit): '' = nenhuma
     const selPerfil = form.querySelector('.sel-perfil'); // perfil de canal (interface\publico\perfis.js)
     if (selPerfil?.value && dados.perfilCanal === undefined) dados.perfilCanal = selPerfil.value;
-    dados.arquivos = envio.map(({ item, tipo }) => ({ tipo, nome: item.arquivo.name, tamanho: item.arquivo.size }));
+    dados.arquivos = envio.map(({ item, tipo }) => ({ tipo, nome: item.arquivo.name, tamanho: item.arquivo.size, ...(tipo === 'voz' && item.quem != null ? { quem: item.quem } : {}) }));
     if (form._envioParado === slug(dados.titulo)) dados.continuarEnvio = true; // este formulário já tentou enviar e parou no meio
     const r = await fetch('/api/projetos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
     const d = await r.json();
@@ -3989,7 +4094,14 @@ const AN = (() => {
   leg = criarLegenda($('#a-legenda'), { orientacao: () => ori.valor, video: () => null });
   previaPasta($('#a-titulo'), $('#a-pasta'), validar);
   $('#a-roteiro').oninput = validar;
-  ligarOpcoes($('#a-fala'), v => { fala = v; $('#a-bloco-narracao').classList.toggle('escondido', v !== 'narracao'); validar(); });
+  const vozes = criarVozes($('#a-bloco-vozes'), { roteiro: () => $('#a-roteiro').value, aoMudar: () => mostrarFala() });
+  const umAudio = () => fala === 'narracao' || (fala === 'personagens' && vozes.modo === 'juntas'); // um arquivo só de narração
+  function mostrarFala() {
+    $('#a-bloco-vozes').classList.toggle('escondido', fala !== 'personagens'); $('#a-bloco-narracao').classList.toggle('escondido', fala === 'nenhuma');
+    for (const s of ['#a-soltar-audio', '#a-lista-audio']) $(s).classList.toggle('escondido', !umAudio());
+    validar();
+  }
+  ligarOpcoes($('#a-fala'), v => { fala = v; mostrarFala(); if (v === 'personagens') vozes.abrir(); });
 
   // paletas (vêm do motor\visuais.mjs)
   async function carregarPaletas() {
@@ -4135,7 +4247,8 @@ const AN = (() => {
   function faltando() {
     if (!slug($('#a-titulo').value)) return 'Dê um nome para o vídeo.';
     if (!$('#a-roteiro').value.trim()) return 'Escreva o roteiro (ou pelo menos o assunto).';
-    if (fala === 'narracao' && !narr.item) return 'Anexe a narração (ou escolha "Sem voz").';
+    if (fala === 'personagens') { const f = vozes.faltando(); if (f) return f; }
+    if (umAudio() && !narr.item) return 'Anexe a narração (ou escolha "Sem voz").';
     return null;
   }
   const botao = prepararBotao(form, faltando);
@@ -4145,17 +4258,19 @@ const AN = (() => {
       titulo: $('#a-titulo').value.trim(), formato: 'animado', orientacao: ori.valor, roteiro: $('#a-roteiro').value,
       fala, estilo, transicao: transicao || null, visual: estilo === 'padrao' || estilo === 'livre' ? visual : null, duracao: valorUnico($('#a-duracao')) || 'auto', chamadaFinal: $('#a-chamada').value.trim(),
       musica: valorUnico($('#a-musica')) || null, plataformas: valoresMulti($('#a-plataformas')), tresD: valorUnico($('#a-tres')) || 'auto',
-      legenda: fala === 'narracao' ? leg.valor() : { ativa: false },
+      legenda: fala === 'nenhuma' ? { ativa: false } : { ...leg.valor(), ...(fala === 'personagens' ? vozes.legenda() : {}) },
+      ...(fala === 'personagens' ? { personagens: vozes.valor() } : {}),
       webcam: wc.valor(),
       ...(estilo === 'livre' ? { momentos: momentos.filter((m) => m.texto.trim()) } : {}),
-    }, [], fala === 'narracao' ? narr.item : null, materiais, poses, wc.item);
+    }, [], umAudio() ? narr.item : null, materiais, poses, wc.item, fala === 'personagens' ? vozes.itens() : []);
   };
   return {
     atualizarEstilos,
-    lerRascunho: () => ({ estilo, momentos: momentos.filter((m) => m.texto.trim()) }),
+    lerRascunho: () => ({ estilo, momentos: momentos.filter((m) => m.texto.trim()), ...(fala === 'personagens' ? { vozes: vozes.lerRascunho() } : {}) }),
     porRascunho(x) {
       if (x.estilo && x.estilo !== estilo && $(`#a-estilo .estilo-op[data-e="${CSS.escape(x.estilo)}"]:not(.escondido)`)) escolherEstilo(x.estilo);
       if (x.momentos?.length) { momentos.splice(0, momentos.length, ...x.momentos); desenharMomentos(); }
+      if (x.vozes) vozes.porRascunho(x.vozes);
     },
     async usarEstilo(id) { await atualizarEstilos(); escolherEstilo(id); $('#a-estilo')?.closest('.bloco')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     usarTransicao(id) { transicao = id; desenharTransicoes(); },
@@ -4177,7 +4292,7 @@ const AN = (() => {
       $('#a-titulo').value = ''; $('#a-roteiro').value = ''; $('#a-titulo').dispatchEvent(new Event('input'));
       $('#a-chamada').value = '';
       fala = 'nenhuma'; $$('#a-fala .opcao').forEach(o => o.classList.toggle('sel', o.dataset.v === 'nenhuma'));
-      $('#a-bloco-narracao').classList.add('escondido');
+      vozes.limpar(); mostrarFala();
       $$('#a-plataformas .chip').forEach(o => o.classList.remove('sel'));
       ori.escolher('vertical'); leg.limpar();
       escolherUnico($('#a-duracao'), 'auto');

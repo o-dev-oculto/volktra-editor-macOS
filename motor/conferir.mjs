@@ -40,7 +40,7 @@ if (tem('palavras')) {
     const dur = p.t1 - p.t0;
     const suspeita = dur > 0.9 ? '  [longa: tempo duvidoso]' : dur < 0.06 ? '  [curtíssima]' : '';
     const pausa = i > 0 && p.t0 - dados.palavras[i - 1].t1 > 1.2 ? `  [pausa de ${(p.t0 - dados.palavras[i - 1].t1).toFixed(1)} s antes]` : '';
-    console.log(`${String(i).padEnd(5)} ${p.t0.toFixed(2).padStart(6)} ${p.t1.toFixed(2).padStart(6)}   ${p.w.padEnd(16)} ${txtCor}${suspeita}${pausa}`);
+    console.log(`${String(i).padEnd(5)} ${p.t0.toFixed(2).padStart(6)} ${p.t1.toFixed(2).padStart(6)}   ${dados.personagens && p.q !== dados.palavras[i - 1]?.q ? `${dados.personagens[p.q]?.nome || p.q}: ` : ''}${p.w.padEnd(16)} ${txtCor}${suspeita}${pausa}`);
   });
   process.exit(0);
 }

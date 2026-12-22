@@ -30,8 +30,8 @@ export async function receberArquivo(req, destino, { limite = 0, msgLimite = 'Ar
 
 // nomes que o programa grava na pasta do vídeo: um original com esse nome contaria como vídeo pronto (e seria apagado na edição)
 const DO_PROGRAMA = /^(video_editado|juntado)\./i;
-export const TIPOS_ARQUIVO = ['video', 'narracao', 'material', 'apresentador', 'webcam'];
-export const subDoTipo = (tipo) => (tipo === 'material' ? 'materiais' : tipo === 'apresentador' ? 'materiais/apresentador' : '');
+export const TIPOS_ARQUIVO = ['video', 'narracao', 'voz', 'material', 'apresentador', 'webcam']; // voz = áudio de um personagem (várias vozes)
+export const subDoTipo = (tipo) => (tipo === 'material' ? 'materiais' : tipo === 'apresentador' ? 'materiais/apresentador' : tipo === 'voz' ? 'vozes' : '');
 
 export function nomeLivre(nome, usado) {
   let n = DO_PROGRAMA.test(nome) ? 'original-' + nome : nome;
@@ -49,7 +49,7 @@ export function nomesDoPedido(arquivos, nomeSeguro) {
     if (a.tipo === 'webcam' && !nome.startsWith('webcam')) nome = 'webcam-' + nome;
     const sub = subDoTipo(a.tipo), salvo = nomeLivre(nome, (n) => usados.has(`${sub}/${n}`));
     usados.add(`${sub}/${salvo.toLowerCase()}`);
-    out.push({ tipo: a.tipo, nome: String(a.nome).slice(0, 200), salvo, tamanho: Math.max(0, Math.round(+a.tamanho || 0)) });
+    out.push({ tipo: a.tipo, nome: String(a.nome).slice(0, 200), salvo, tamanho: Math.max(0, Math.round(+a.tamanho || 0)), ...(a.tipo === 'voz' && Number.isInteger(a.quem) ? { quem: a.quem } : {}) });
   }
   return out;
 }
@@ -69,6 +69,11 @@ export function anotar(pedido, tipo, salvo) {
     if (ordem.length) pedido.videos.sort((a, b) => (ordem.indexOf(a) + 1 || 1e9) - (ordem.indexOf(b) + 1 || 1e9));
   } else if (tipo === 'apresentador') junta('apresentador', 'materiais/apresentador/' + salvo);
   else if (tipo === 'material') junta('materiais', 'materiais/' + salvo);
-  else if (tipo === 'webcam') pedido.webcam = { modo: 'acompanhar', ...(pedido.webcam || {}), arquivo: salvo };
+  else if (tipo === 'voz') { // vai para o personagem escolhido na tela (sem dono: o personagens.mjs descobre pela fala)
+    const lista = pedido.arquivos || [], vozes = pedido.personagens; if (!vozes) return;
+    const alvo = vozes.lista[lista.find((a) => a.tipo === 'voz' && a.salvo === salvo)?.quem], dono = alvo ? (alvo.arquivos ||= []) : (vozes.semDono ||= []);
+    if (!dono.includes('vozes/' + salvo)) dono.push('vozes/' + salvo);
+    const ordem = lista.filter((a) => a.tipo === 'voz').map((a) => 'vozes/' + a.salvo); dono.sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b));
+  } else if (tipo === 'webcam') pedido.webcam = { modo: 'acompanhar', ...(pedido.webcam || {}), arquivo: salvo };
   else pedido.narracao = salvo;
 }

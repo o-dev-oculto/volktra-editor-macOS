@@ -36,6 +36,11 @@ Pedido vem da interface (menu **Vídeo animado**) com `pedido.json` (`formato`/`
   Som `tique` (seno, sem ruído) para contagens rápidas: o `tecla` (ruído) em sequência estoura o pico no AAC.
   `"fundo": "preto"` no edicao.json (estilo cinetico) = preto puro em todas as cenas.
   Textos: `|` quebra · `*palavra*` destaque · `{palavra}` caixa · `~palavra~` itálico serifado. Ícone = nome, emoji ou `materiais/arquivo.png`.
+- **Várias vozes** (`motor\personagens.mjs`, campos completos no topo dele): `personagens: { modo: "separadas" | "juntas", lista: [{ id, nome, cor, arquivos, volume }],
+  semDono }` no pedido/edicao, ou só a pasta `vozes\` do vídeo (`maria.mp3`, `maria-02.mp3`, `maria\*.mp3`). Cada um grava as falas em sequência ou um áudio
+  por fala; a ordem dos arquivos não importa, áudio no personagem errado é trocado pela fala, frase repetida fica só a última. `(pausa 2s)` no roteiro =
+  silêncio; fala terminada em "—" = interrompida. Linha sem nome = narrador ou quem falava antes. "juntas" = um áudio só com todos: nada é cortado, só
+  descobre quem fala. O motor vê UMA narração; toda cena recebe `vozes: [{ quem, t0, t1 }]` (cenas do usuário podem usar). Reconhecido em `trabalho\vozes\`.
 - Sem narração: tempo de cada cena = tempo de leitura (`ritmo` ajusta); com narração: `t`/`ts` das cenas pelos tempos do `palavras.json`.
 - Sons automáticos: som de troca em cada cena conforme a transição (whoosh; chicote/flash = whoosh-curto; glitch/pixels = glitch;
   escurecer/desfoque = whoosh-longo; estilo caderno = pagina), pop em cada item, ding em número/vencedor, subida + ding na resposta de

@@ -33,6 +33,9 @@
 //   letreiro    (opcional, estilo noticia) texto que corre na faixa de baixo (padrão: o selo)
 //   ritmo       (opcional) multiplica as durações automáticas (0.8 = mais rápido, 1.2 = mais calmo)
 //   narracao, narracaoInicio, correcoes, legenda   iguais ao editar.mjs (legenda só faz sentido com narração)
+//   VÁRIAS VOZES (história com personagens): motor\personagens.mjs monta a "narracao" (narracao_montada.wav) com a voz de cada um e grava
+//               falas.json. Na cena: "naFala": 7 = começa junto com a fala 7 (no lugar do "t"); avatar: personagens [{ voz: "maria" }] e
+//               conversa: vozA/vozB = a boca só mexe quando essa voz fala. Toda cena recebe "vozes" [{ quem, t0, t1 }] (cenas do usuário)
 //   musica      suave | alegre | tensao | lofi | epica | eletronica | misterio | corporativa | trap | acustica | batidao | retro | emocional | bossa | divertida | relax | chill | false (padrão: a do estilo); musicaVolume { normal, narrando }
 //   efeitosSonoros false = sem os sons automáticos (whoosh, pop, ding...); sons [ { t, som, vol } ] avulsos (vol 0–2, padrão 1)
 //   volumeEfeitos volume geral dos efeitos sonoros (padrão 0.55; 0.15–0.25 = bem baixinho, só ambiente)
@@ -193,6 +196,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { exigirFfmpeg, playwright, resolverPasta } from './dependencias.mjs';
+import { prenderNasFalas, SAIDA_MONTADA } from './personagens.mjs';
 import { codecsVideo, CANAIS_NAVEGADOR, ARGS_GPU_NAVEGADOR } from './plataforma.mjs';
 import { aplicarMarca } from './marca.mjs';
 import { resolverPaleta, CORES, ICONES, PALETA_PADRAO, PALETAS, ESTILOS, ESTILO_PADRAO, TRANSICOES, TRANSICOES_MISTURA, TRANSICAO_PADRAO, FONTES_EXTRAS, ehArquivoIcone, ehNomeIcone } from './visuais.mjs';
@@ -321,6 +325,10 @@ const OBJETOS_3D = ['cubo', 'esfera', 'globo', 'moeda', 'diamante', 'anel', 'no'
 const FUNDOS_3D = ['particulas', 'cubos', 'esferas', 'diamantes', 'moedas', 'aneis'];
 const ehModelo3d = (n) => /\.(glb|gltf)$/i.test(String(n || ''));
 const cenas = (CFG.cenas || []).map((c, i) => ({ ...c, tipo: APELIDOS[c.tipo] || c.tipo, indice: i }));
+// VÁRIAS VOZES (motor\personagens.mjs): "naFala": N = a cena entra junto com a fala N (0,15 s antes). Um "t" escrito na cena vale mais
+const FALAS = NARR ? lerJson(path.join(PASTA, 'falas.json')) : null, COM_VOZES = FALAS?.narracao === NARR;
+for (const { i, n } of prenderNasFalas(cenas, COM_VOZES ? FALAS.falas : null, NARR_INI))
+  falhar(`Arrume o edicao.json:\n- cena ${i + 1}: "naFala": ${n} não existe${COM_VOZES ? ` ou está sem áudio. Falas com áudio: ${FALAS.falas.map((x) => x.n).join(', ')}` : ' (rode antes: node motor\\personagens.mjs --pasta ...)'}.`);
 // CENAS DO USUÁRIO (pasta cenas\ da pasta principal, motor\cenas.mjs): tipos novos criados a pedido do usuário; só as usadas neste vídeo
 const CENAS_USUARIO = {};
 for (const c of cenas) if (!TIPOS.includes(c.tipo) && !CENAS_USUARIO[c.tipo]) { const u = lerCena(c.tipo); if (u) CENAS_USUARIO[c.tipo] = u; }
@@ -547,6 +555,21 @@ cenas.forEach((c) => {
   c.its = Array.from({ length: n }, (_, k) => +(c.ts?.[k] ?? (typeof lista[k] === 'object' && lista[k]?.t != null ? lista[k].t : c.ini + primeiro + 0.25 + k * gap)).toFixed(3));
 });
 
+// quem fala em cada momento da cena (várias vozes): junta as falas seguidas da mesma pessoa. A boca do boneco certo segue isso.
+if (COM_VOZES) {
+  const trechos = [];
+  for (const p of lerJson(path.join(PASTA, CFG.palavras || 'palavras.json'))?.palavras || []) {
+    const u = trechos.at(-1), t0 = +(p.t0 + NARR_INI).toFixed(3), t1 = +(p.t1 + NARR_INI).toFixed(3);
+    if (u && u.quem === p.q && t0 - u.t1 < 0.35) u.t1 = t1; else if (p.q) trechos.push({ quem: p.q, t0, t1 });
+  }
+  cenas.forEach((c, i) => {
+    c.vozes = trechos.filter((x) => x.t1 > c.ini && x.t0 < c.fim);
+    const da = (v) => c.vozes.filter((x) => x.quem === v), conhece = (v) => { if (v && !FALAS.personagens[v]) console.log(`Aviso: cena ${i + 1}: a voz "${v}" não existe. Vozes: ${Object.keys(FALAS.personagens).join(', ')}.`); };
+    for (const p of [].concat(c.personagens || [])) if (p?.voz) { conhece(p.voz); p.falaT = da(p.voz).map((x) => [x.t0, x.t1]); p.fala = p.falaT.length > 0; }
+    if (c.tipo === 'conversa' && (c.vozA || c.vozB)) { conhece(c.vozA); conhece(c.vozB); c.falasVoz = c.vozes.filter((x) => [c.vozA, c.vozB].includes(x.quem)).map((x) => ({ quem: x.quem === c.vozB ? 'b' : 'a', t0: x.t0, t1: x.t1 })); }
+  });
+}
+
 // conversa: tempo de cada fala (proporcional às palavras). Com narração, a legenda mostra a fala e "quem" diz quem fala.
 cenas.filter((c) => c.tipo === 'conversa').forEach((c) => {
   const fs = NARR ? [] : falasConversa(c), ini = c.ini + 0.3, fim = c.fim - 0.2;
@@ -593,6 +616,12 @@ cenas.forEach((c, i) => {
   if (ES.fundo === 'showreel' && !c.fundo) c.fundo = TIPOS_3D_TELA.includes(c.tipo) || c.tipo === 'final' || c.tipo === '3d' ? 'preto' : SEQ_SHOWREEL[i % SEQ_SHOWREEL.length];
 });
 
+// fala da narração (Whisper). Várias vozes: quem monta e reconhece é o personagens.mjs (senão perderia quem fala cada palavra)
+function reconhecerFala() {
+  const varias = COM_VOZES || NARR === SAIDA_MONTADA;
+  const r = spawnSync(process.execPath, [path.join(MOTOR, varias ? 'personagens.mjs' : 'transcrever.mjs'), '--pasta', PASTA], { stdio: 'inherit' });
+  if (r.status !== 0) falhar('Falhou o reconhecimento da fala.');
+}
 // TIPOGRAFIA CINÉTICA: tempo de cada palavra. Com narração, alinha o texto da cena com as palavras reconhecidas.
 const semAcento = (w) => String(w).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function palavrasNarradas() {
@@ -600,12 +629,11 @@ function palavrasNarradas() {
   const arq = path.join(PASTA, 'palavras.json');
   if (!fs.existsSync(arq)) {
     log('Reconhecendo a fala da narração (Whisper) para sincronizar as cenas...');
-    const r = spawnSync(process.execPath, [path.join(MOTOR, 'transcrever.mjs'), '--pasta', PASTA], { stdio: 'inherit' });
-    if (r.status !== 0) falhar('Falhou o reconhecimento da fala.');
+    reconhecerFala();
   }
   const { palavras: brutas } = JSON.parse(fs.readFileSync(arq, 'utf8'));
   const cor = CFG.correcoes || {};
-  return brutas.map((p, i) => { let c = cor[i]; if (c === undefined) c = {}; if (typeof c === 'string') c = { w: c }; return { w: c.w ?? p.w, t0: (c.t0 ?? p.t0) + NARR_INI, t1: (c.t1 ?? p.t1 ?? (c.t0 ?? p.t0) + 0.3) + NARR_INI }; }).filter((p) => p.w);
+  return brutas.map((p, i) => { let c = cor[i]; if (c === undefined) c = {}; if (typeof c === 'string') c = { w: c }; return { w: c.w ?? p.w, t0: (c.t0 ?? p.t0) + NARR_INI, t1: (c.t1 ?? p.t1 ?? (c.t0 ?? p.t0) + 0.3) + NARR_INI, q: p.q }; }).filter((p) => p.w);
 }
 // FALA NA CAIXA (estilo marketing com narração): grupos de até 6 palavras / ~28 letras, quebrando na pontuação ou numa pausa.
 // Palavras do "titulo" das cenas ilha (e "destaques" do edicao.json) saem na cor de destaque, como no anúncio de referência.
@@ -624,7 +652,7 @@ if (FALA_CAIXA) {
     const w = String(p.w).replace(/[|*{}~]/g, '').trim(); if (!w) return;
     grupo.push({ ...p, w });
     const prox = ps[k + 1], letras = grupo.map((x) => x.w).join(' ').length;
-    if (!prox || /[.!?:;,…]$/.test(w) || grupo.length >= 6 || letras >= 28 || prox.t0 - p.t1 > 0.6) fecha(prox?.t0);
+    if (!prox || /[.!?:;,…]$/.test(w) || grupo.length >= 6 || letras >= 28 || prox.t0 - p.t1 > 0.6 || prox.q !== p.q) fecha(prox?.t0);
   });
 }
 const COM_TOKENS = ['cinetico', 'texto3d', 'explica']; // palavra por palavra no tempo da fala
@@ -764,8 +792,7 @@ if (CFG.efeitosSonoros !== false) {
 // ------------------------------------------------------------------ fala reconhecida (só com narração)
 if (NARR && !fs.existsSync(path.join(PASTA, 'palavras.json'))) {
   log('Reconhecendo a fala da narração (Whisper)...');
-  const r = spawnSync(process.execPath, [path.join(MOTOR, 'transcrever.mjs'), '--pasta', PASTA], { stdio: 'inherit' });
-  if (r.status !== 0) falhar('Falhou o reconhecimento da fala.');
+  reconhecerFala();
 }
 
 // ------------------------------------------------------------------ página de desenho

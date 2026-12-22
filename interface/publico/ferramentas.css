@@ -425,3 +425,18 @@
 .pf-momento .am-de, .pf-momento .am-ate { width: 64px; flex: none; text-align: center; padding: 8px 6px; }
 .pf-momento .am-txt { flex: 1; }
 .pf-momento > span { color: var(--texto-3); }
+
+/* Vídeo animado → Várias vozes (criarVozes, no index.html): um cartão por personagem */
+.vz-lista { display: grid; gap: 10px; }
+.vz-pers { border: 1px solid var(--linha); border-radius: 12px; padding: 12px; }
+.vz-topo { display: flex; gap: 10px; align-items: center; }
+.vz-topo input[type="color"] { width: 40px; height: 40px; flex: none; padding: 2px; border: 1px solid var(--linha); border-radius: 10px; background: none; cursor: pointer; }
+.vz-topo .campo { flex: 1; min-width: 0; }
+.vz-topo small { color: var(--texto-3); white-space: nowrap; }
+.vz-topo .remover, .vz-pers .arquivo .remover { position: static; }
+.vz-audios .arquivos:empty, .vz-soltos:empty { display: none; }
+.vz-audios .arquivos { margin-top: 10px; }
+.vz-soltar.soltar { margin-top: 10px; padding: 12px; }
+.vz-botoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+.vz-msg { margin: 0; }
+.vz-todos.soltar { padding: 16px; }
