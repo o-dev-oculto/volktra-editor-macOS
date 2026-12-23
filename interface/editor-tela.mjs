@@ -17,6 +17,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { resolverTema } from '../motor/temas.mjs';
 import { lerMarca } from '../motor/marca.mjs';
+import { tamanhoVisto } from '../motor/dependencias.mjs';
 import { WINDOWS, matarArvore } from '../motor/plataforma.mjs';
 import { avisarWindows, tituloDo } from './avisos-windows.mjs';
 import { guardar, marcar, voltar, descartar } from './reserva.mjs';
@@ -46,21 +47,22 @@ export function criarEditorTela({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, e
     const { P, cfg, ped } = abrir(id);
     const fonte = fonteDe(P, cfg), enxuto = fonte.endsWith('enxuto.mp4');
     const info = String(spawnSync(ffmpeg(), ['-hide_banner', '-i', fonte], { windowsHide: true }).stderr);
-    const md = info.match(/Duration: (\d+):(\d+):([\d.]+)/), rs = info.match(/Video:.*?, (\d{2,5})x(\d{2,5})/);
+    const md = info.match(/Duration: (\d+):(\d+):([\d.]+)/), visto = tamanhoVisto(info); // celular em pé: tamanho já girado
     const horizontal = cfg.orientacao === 'horizontal', W = horizontal ? 1920 : 1080, H = horizontal ? 1080 : 1920;
     // palavras na linha do tempo da fonte, com o índice do palavras.json (é por ele que a correção é gravada)
     const cor = cfg.correcoes || {};
     let palavras;
-    if (enxuto) palavras = (lerJson(path.join(P, 'palavras_enxuto.json'))?.palavras || []).map((w) => ({ i: w.i ?? null, w: w.w, t0: w.t0, t1: w.t1 }));
+    const pe = enxuto ? lerJson(path.join(P, 'palavras_enxuto.json')) : null;
+    if (enxuto) palavras = (pe?.palavras || []).map((w) => ({ i: w.i ?? null, w: w.w, t0: w.t0, t1: w.t1 }));
     else palavras = (lerJson(path.join(P, cfg.palavras || 'palavras.json'))?.palavras || []).map((w, i) => {
       let c = cor[i]; if (typeof c === 'string') c = { w: c };
       return { i, w: c?.w ?? w.w, t0: c?.t0 ?? w.t0, t1: c?.t1 ?? w.t1 };
     }).filter((w) => w.w);
-    const narrIni = cfg.narracao ? (cfg.narracaoInicio ?? 0.25) : 0;
+    const narrIni = cfg.narracao && pe?.tempo !== 'video' ? (cfg.narracaoInicio ?? 0.25) : 0; // enxuto: as palavras já vêm no tempo do vídeo
     const m = lerMarca(cfg.marca);
     return {
       fonte: `/api/projetos/${id}/editor/fonte?v=${Math.round(fs.statSync(fonte).mtimeMs)}`, duracao: md ? +md[1] * 3600 + +md[2] * 60 + +md[3] : 0,
-      fonteW: rs ? +rs[1] : W, fonteH: rs ? +rs[2] : H, W, H, horizontal, encaixe: cfg.encaixe || (cfg.recorte === undefined && ped.recorte?.encaixe) || 'auto', focoX: cfg.focoX ?? 0.5, focoY: cfg.focoY ?? 0.5,
+      fonteW: visto?.[0] ?? W, fonteH: visto?.[1] ?? H, W, H, horizontal, encaixe: cfg.encaixe || (cfg.recorte === undefined && ped.recorte?.encaixe) || 'auto', focoX: cfg.focoX ?? 0.5, focoY: cfg.focoY ?? 0.5,
       // área recortada (igual ao editar.mjs: a do edicao.json ou, se ele não falar, a marcada no pedido)
       recorte: cfg.recorte !== undefined ? cfg.recorte || null : ['somente-video', 'video-narracao'].includes(ped.formato) ? ped.recorte || null : null,
       legenda: { ativa: cfg.legenda !== false && cfg.legenda?.ativa !== false, y: cfg.legenda?.y ?? (horizontal ? 870 : 1440), tamanho: cfg.legenda?.tamanho ?? 100, fonte: cfg.legenda?.fonte || 'ariblk.ttf', ...resolverTema(cfg.legenda || {}) },
@@ -117,7 +119,7 @@ export function criarEditorTela({ RAIZ, pastaDoProjeto, ffmpeg, enviarArquivo, e
       cfg.carimbos = (cfg.carimbos || []).filter((c) => !(c.t > x && c.t < y)).map((c) => ({ ...c, t: anda(c.t), ...(c.ate !== undefined ? { ate: Math.max(anda(c.t) + 0.3, c.ate > x && c.ate < y ? x : anda(c.ate)) } : {}) }));
       cfg.sons = (cfg.sons || []).filter((s) => !(s.t > x && s.t < y)).map((s) => ({ ...s, t: anda(s.t) }));
     }
-    guardar(P, ['edicao.json', 'legenda.srt', 'palavras_enxuto.json', 'trabalho/enxugar.json', 'trabalho/enxuto.mp4']);
+    guardar(P, ['edicao.json', 'legenda.srt', 'palavras_enxuto.json', 'trabalho/enxugar.json', 'trabalho/enxuto.mp4', 'trabalho/enxuto-narracao.wav']);
     fs.writeFileSync(arq, JSON.stringify(cfg, null, 2));
     marcar(P);
     // roda (sem IA): enxugar (se tem pausas/trechos cortados) → editar

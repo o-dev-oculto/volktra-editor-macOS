@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { exigirFfmpeg, resolverPasta } from './dependencias.mjs';
+import { exigirFfmpeg, resolverPasta, tamanhoVisto } from './dependencias.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FFMPEG = exigirFfmpeg();
@@ -31,8 +31,7 @@ if (!fs.existsSync(ARQ)) { console.log('Não achei', ARQ, DE === 'tela' ? '(rode
 const info = String(spawnSync(FFMPEG, ['-hide_banner', '-i', ARQ]).stderr);
 const md = info.match(/Duration: (\d+):(\d+):([\d.]+)/);
 const DUR = +md[1] * 3600 + +md[2] * 60 + +md[3];
-const rs = info.match(/Video:.*?, (\d{2,5})x(\d{2,5})/);
-const VW = +rs[1], VH = +rs[2];
+const [VW, VH] = tamanhoVisto(info); // vídeo de celular em pé: o tamanho já girado
 const FONTE = `'${path.join(RAIZ, 'fontes', 'ariblk.ttf').replace(/\\/g, '/').replace(/:/g, '\\:')}'`;
 
 // grade com os números em pixels do vídeo original

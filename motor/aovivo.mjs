@@ -9,7 +9,8 @@
 //  - o yt-dlp dá os endereços da transmissão (YouTube: vídeo e áudio separados; Twitch/Kick: um só) e o ffmpeg grava em
 //    pedaços de 30 s (aovivo\seg_NNNNN.ts) sem recodificar. A lista dos pedaços FECHADOS fica em aovivo\lista-N.csv.
 //  - a conexão caiu / o endereço venceu (o YouTube troca a cada ~6 h): pega endereços novos e continua (os pedaços seguem a
-//    numeração; o tempo é a soma da duração de cada pedaço).
+//    numeração; o tempo é a soma da duração de cada pedaço). Sem internet no meio da live: continua tentando por até 30 min
+//    ("semConexao" no estado) — só encerra quando o site CONFIRMA que a live acabou, ou se pedirem para parar.
 //  - a cada ~5 min gravados, reconhece a fala daquele bloco (transcrever.mjs numa pasta temporária) e acrescenta no
 //    palavras.json do projeto com o tempo certo (tempo do ao-vivo.mp4).
 //  - live acabou (ou pediram para parar): reconhece o resto, junta tudo em ao-vivo.mp4 e apaga os pedaços.
@@ -29,6 +30,9 @@ const FFMPEG = exigirFfmpeg();
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 export const PEDACO = 30;   // segundos por pedaço gravado
 export const BLOCO_FALA = 300; // reconhece a fala a cada 5 min gravados
+const ESPERA_VOLTAR = 30 * 60_000; // quanto insiste em voltar para a live depois de uma queda
+// respostas do site que querem dizer "não está mais no ar" (o resto é internet fora, site lento, limite de acessos: vale insistir)
+const ACABOU = /not currently live|is offline|has ended|recording is not available|video (is )?unavailable|has been removed|private video|é privado|não existe mais|só para membros/i;
 
 const pastaSeg = (pasta) => path.join(pasta, 'aovivo');
 const arqEstado = (pasta) => path.join(pasta, 'trabalho', 'aovivo.json');
@@ -134,17 +138,31 @@ async function acompanhar(pasta, link) {
     falando = reconhecer(pasta, ps, e, log).catch((err) => { log('Fala: ' + err.message); e.erroFala = err.message; }).finally(() => { falando = null; atualizar(); });
   };
 
-  let primeira = true;
+  let primeira = true, noAr = null; // noAr: true/false = o site respondeu; null = não deu para saber
+  let caiuEm = 0, tentativas = 0, negativas = 0;
   while (!pedirParar()) {
     let urls;
-    try { urls = enderecos(link); }
-    catch (err) {
-      // live acabou? (o yt-dlp não acha mais a transmissão)
-      let noAr = null; try { noAr = (await infoLink(link)).aoVivo; } catch {}
-      if (noAr === false || !primeira) { log('A live não está mais no ar.'); break; }
-      e.status = 'erro'; e.erro = 'Não consegui abrir a live: ' + err.message; gravarEstado(pasta, e); process.exit(1);
+    try {
+      // voltando de uma queda: confere antes se ela ainda está no ar (se acabou, o endereço já seria o da gravação inteira)
+      if (!primeira && noAr === null) noAr = (await infoLink(link)).aoVivo;
+      if (!primeira && noAr === false) { log('A live acabou.'); break; }
+      urls = enderecos(link);
+    } catch (err) {
+      if (primeira) {
+        try { noAr = (await infoLink(link)).aoVivo; } catch {}
+        if (noAr === false) { log('A live não está mais no ar.'); break; }
+        e.status = 'erro'; e.erro = 'Não consegui abrir a live: ' + err.message; gravarEstado(pasta, e); process.exit(1);
+      }
+      noAr = null; caiuEm ||= Date.now(); tentativas++;
+      if (ACABOU.test(err.message) && ++negativas >= 3) { log('A live não está mais no ar.'); break; }
+      if (Date.now() - caiuEm > ESPERA_VOLTAR) { log('Não consegui voltar para a live em 30 min: encerrando com o que foi gravado.'); break; }
+      const espera = Math.min(30, 5 * 2 ** (tentativas - 1)); // 5, 10, 20, 30, 30... s
+      log(`Ainda sem a live (${err.message}). Tentando de novo em ${espera} s...`);
+      e.semConexao = true; atualizar(); proximaFala();
+      for (let s = 0; s < espera && !pedirParar(); s++) await new Promise((ok) => setTimeout(ok, 1000));
+      continue;
     }
-    primeira = false;
+    primeira = false; e.semConexao = false; caiuEm = tentativas = negativas = 0;
     const n = fs.readdirSync(dir).filter((f) => /^lista-\d+\.csv$/.test(f)).length;
     const inicioNum = fs.readdirSync(dir).filter((f) => /^seg_\d+\.ts$/.test(f)).length;
     const ent = urls.flatMap((u) => ['-thread_queue_size', '4096', '-rw_timeout', '15000000', '-i', u]);
@@ -166,7 +184,7 @@ async function acompanhar(pasta, link) {
     atualizar();
     if (pedirParar()) break;
     // caiu: a live continua? então volta a gravar (endereço novo)
-    let noAr = null; try { noAr = (await infoLink(link)).aoVivo; } catch {}
+    noAr = null; try { noAr = (await infoLink(link)).aoVivo; } catch {}
     if (noAr === false) { log('A live acabou.'); break; }
     e.quedas++; log('A gravação parou (' + (errTxt.trim().split('\n').at(-1) || 'sem motivo') + '). Voltando em 5 s...');
     gravarEstado(pasta, e);
@@ -174,7 +192,7 @@ async function acompanhar(pasta, link) {
   }
 
   // fim: reconhece o resto, junta tudo e apaga os pedaços
-  e.status = 'encerrando'; gravarEstado(pasta, e);
+  e.status = 'encerrando'; e.semConexao = false; gravarEstado(pasta, e);
   chatAoVivo.parar();
   while (falando) await falando;
   proximaFala(true); while (falando) await falando;

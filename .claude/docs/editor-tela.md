@@ -16,7 +16,8 @@ Botão **🎬 Editor** em Meus vídeos (vídeos `somente-video` e `video-narraca
   `zoomInicio`, `legenda.y`/`tamanho` e **`remover`** (cortes: a tela manda no tempo da fonte e o servidor converte para o tempo do
   original pelos trechos do `trabalho\enxugar.json`; textos e sons depois do corte andam para trás) — e roda `enxugar.mjs` (se tem pausas
   ou `remover`) + `editar.mjs`, sem IA. O `enxugar.mjs` aceita `remover` mesmo sem `enxugar` (aí só tira esses trechos) e guarda o
-  índice `i` de cada palavra no `palavras_enxuto.json`.
+  índice `i` de cada palavra no `palavras_enxuto.json`. Em **vídeo + narração**, ele corta a narração nos mesmos trechos do vídeo
+  (`trabalho\enxuto-narracao.wav`), e as palavras já saem no tempo do vídeo (`"tempo": "video"`): não somar o `narracaoInicio` de novo.
 - **Falhou ou cancelou**: o edicao.json volta ao que era (`interface\reserva.mjs`) e as mudanças continuam na tela para tentar de novo; enquanto
   gera, a edição fica travada. Campo que muda enquanto o usuário mexe usa `aoMexer` (guarda o estado de ANTES, senão o Desfazer não volta).
 - A tela solta o vídeo da prévia antes de aplicar e o servidor fecha o arquivo quando o player desiste (`enviarStream`): no Windows um

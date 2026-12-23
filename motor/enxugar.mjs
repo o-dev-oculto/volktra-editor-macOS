@@ -19,13 +19,15 @@
 //   trabalho\enxuto.mp4        vídeo sem as pausas (o editar.mjs usa sozinho quando há "enxugar" no edicao.json)
 //   palavras_enxuto.json       palavras com os tempos do vídeo enxuto (já corrigidas)
 //   trabalho\enxugar.json      relatório: duração antes/depois, trechos e palavras cortadas
+//   trabalho\enxuto-narracao.wav   (só com "narracao") a narração cortada nos MESMOS trechos do vídeo. Ela e o palavras_enxuto.json
+//                              ficam no tempo do vídeo enxuto, já com o narracaoInicio dentro ("tempo": "video").
 // O áudio é cortado nas amostras com fade de 8 ms (sem estalo); os cortes caem em quadros exatos (30 fps).
 // =====================================================================================
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { exigirFfmpeg, resolverPasta } from './dependencias.mjs';
+import { exigirFfmpeg, resolverPasta, tamanhoVisto } from './dependencias.mjs';
 import { codecsVideo, CANAIS_NAVEGADOR, ARGS_GPU_NAVEGADOR } from './plataforma.mjs';
 
 const FFMPEG = exigirFfmpeg();
@@ -42,6 +44,9 @@ const removido = (t) => REMOVER.some(([a, b]) => t > a && t < b);
 const FPS = 30, SR = 48000;
 const ORIGEM = path.join(PASTA, CFG.video);
 if (!fs.existsSync(ORIGEM)) { console.log('Não achei o vídeo', CFG.video); process.exit(1); }
+// vídeo + narração: a fala (palavras.json) está no tempo da narração, que entra NARR_INI segundos depois do vídeo
+const NARR = CFG.narracao ? path.join(PASTA, CFG.narracao) : null, NARR_INI = NARR ? (CFG.narracaoInicio ?? 0.25) : 0;
+if (NARR && !fs.existsSync(NARR)) { console.log('Não achei a narração', CFG.narracao); process.exit(1); }
 
 // ------------------------------------------------------------------ informações do vídeo
 const info = String(spawnSync(FFMPEG, ['-hide_banner', '-i', ORIGEM]).stderr);
@@ -56,7 +61,7 @@ const brutas = JSON.parse(fs.readFileSync(arqPal, 'utf8')).palavras;
 const COR = CFG.correcoes || {};
 const pal = brutas.map((p, i) => {
   let c = COR[i]; if (c === undefined) c = {}; if (typeof c === 'string') c = { w: c };
-  return { i, w: c.w ?? p.w, t0: c.t0 ?? p.t0, t1: c.t1 ?? p.t1 };
+  return { i, w: c.w ?? p.w, t0: (c.t0 ?? p.t0) + NARR_INI, t1: (c.t1 ?? p.t1) + NARR_INI };
 }).filter((p) => p.w && !/^\[.*\]$|^♪+$/.test(p.w.trim())); // "[Música]" e "♪" não são fala
 for (const p of pal) { if (p.t1 - p.t0 > 0.9) p.t0 = p.t1 - 0.6; if (p.t1 <= p.t0) p.t1 = p.t0 + 0.08; }
 
@@ -131,15 +136,19 @@ const mapa = (t) => {
 };
 const novas = [];
 pal.forEach((p, k) => { if (!fora.has(k) && !removido((p.t0 + p.t1) / 2)) novas.push({ i: p.i, w: p.w, t0: mapa(p.t0), t1: Math.max(mapa(p.t0) + 0.06, mapa(p.t1)) }); });
-fs.writeFileSync(path.join(PASTA, 'palavras_enxuto.json'), JSON.stringify({ duracao: DUR_NOVA, corrigido: true, texto: novas.map((p) => p.w).join(' '), palavras: novas }, null, 1));
+fs.writeFileSync(path.join(PASTA, 'palavras_enxuto.json'), JSON.stringify({ duracao: DUR_NOVA, corrigido: true, ...(NARR ? { tempo: 'video' } : {}), texto: novas.map((p) => p.w).join(' '), palavras: novas }, null, 1));
 
 const cortadas = [...fora].map(([k, motivo]) => ({ indice: pal[k].i, w: pal[k].w, t: pal[k].t0, motivo }));
 const relatorio = {
   antes: +DUR.toFixed(2), depois: +DUR_NOVA.toFixed(2), economia: +(DUR - DUR_NOVA).toFixed(2), cortes: segs.length - 1,
   trechos: segs.map((s) => ({ de: +s.a.toFixed(3), ate: +s.b.toFixed(3), novo: +s.novo.toFixed(3) })), cortadas,
 };
-const assinatura = crypto.createHash('sha1').update(JSON.stringify([CFG.video, fs.statSync(ORIGEM).size, relatorio.trechos, OP.zoom, 'v2'])).digest('hex');
-const ARQ_REL = path.join(TRAB, 'enxugar.json'), SAIDA = path.join(TRAB, 'enxuto.mp4');
+const [VISTO_W, VISTO_H] = tamanhoVisto(info) || [1080, 1920]; // celular em pé: o tamanho já girado (é assim que o ffmpeg entrega os quadros)
+const girado = !new RegExp(`Video:.*?, ${VISTO_W}x${VISTO_H}`).test(info);
+// (só o que mudou de jeito entra na assinatura: os vídeos enxutos já prontos dos outros projetos continuam valendo)
+const assinatura = crypto.createHash('sha1').update(JSON.stringify([CFG.video, fs.statSync(ORIGEM).size, relatorio.trechos, OP.zoom, 'v2',
+  ...(girado ? ['girado'] : []), ...(NARR ? [CFG.narracao, fs.statSync(NARR).size, NARR_INI] : [])])).digest('hex');
+const ARQ_REL = path.join(TRAB, 'enxugar.json'), SAIDA = path.join(TRAB, 'enxuto.mp4'), SAIDA_NARR = path.join(TRAB, 'enxuto-narracao.wav');
 const resumo = () => {
   console.log(`Enxugado: ${DUR.toFixed(1)} s → ${DUR_NOVA.toFixed(1)} s (−${(DUR - DUR_NOVA).toFixed(1)} s, ${segs.length - 1} cortes).`);
   if (cortadas.length) console.log('Palavras cortadas (índice do palavras.json): ' + cortadas.map((c) => `#${c.indice} "${c.w}" ${c.t.toFixed(1)}s (${c.motivo})`).join(' · '));
@@ -147,28 +156,28 @@ const resumo = () => {
 };
 try {
   const velho = JSON.parse(fs.readFileSync(ARQ_REL, 'utf8'));
-  if (velho.assinatura === assinatura && fs.existsSync(SAIDA) && !process.argv.includes('--forcar')) { resumo(); console.log('(vídeo enxuto já estava pronto)'); process.exit(0); }
+  if (velho.assinatura === assinatura && fs.existsSync(SAIDA) && (!NARR || fs.existsSync(SAIDA_NARR)) && !process.argv.includes('--forcar')) { resumo(); console.log('(vídeo enxuto já estava pronto)'); process.exit(0); }
 } catch {}
 
 // ------------------------------------------------------------------ áudio: corta nas amostras com fade de 8 ms
-let wavNovo = null;
-if (TEM_AUDIO) {
+/** corta o áudio de um arquivo nos trechos que ficaram. atraso = segundo do VÍDEO em que esse áudio começa (a narração) */
+function cortarAudio(origem, destino, atraso = 0) {
   const bruto = path.join(TRAB, 'enxugar-audio.raw');
-  const r = spawnSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', ORIGEM, '-vn', '-ac', '2', '-ar', String(SR), '-f', 's16le', bruto]);
+  const r = spawnSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', origem, '-vn', '-ac', '2', '-ar', String(SR), '-f', 's16le', bruto]);
   if (r.status !== 0) { console.log(String(r.stderr)); process.exit(1); }
   const fd = fs.openSync(bruto, 'r'), tamBruto = fs.fstatSync(fd).size;
   const totalAmostras = segs.reduce((s, x) => s + Math.round((x.b - x.a) * SR), 0);
-  wavNovo = path.join(TRAB, 'enxugar-audio.wav');
-  const out = fs.openSync(wavNovo, 'w');
+  const out = fs.openSync(destino, 'w');
   const cab = Buffer.alloc(44);
   cab.write('RIFF', 0); cab.writeUInt32LE(36 + totalAmostras * 4, 4); cab.write('WAVEfmt ', 8); cab.writeUInt32LE(16, 16); cab.writeUInt16LE(1, 20); cab.writeUInt16LE(2, 22);
   cab.writeUInt32LE(SR, 24); cab.writeUInt32LE(SR * 4, 28); cab.writeUInt16LE(4, 32); cab.writeUInt16LE(16, 34); cab.write('data', 36); cab.writeUInt32LE(totalAmostras * 4, 40);
   fs.writeSync(out, cab);
   const FADE = Math.round(0.008 * SR);
   for (const s of segs) {
-    const n = Math.round((s.b - s.a) * SR), ini = Math.round(s.a * SR) * 4;
-    const buf = Buffer.alloc(n * 4);
-    fs.readSync(fd, buf, 0, Math.max(0, Math.min(buf.length, tamBruto - ini)), ini);
+    const n = Math.round((s.b - s.a) * SR), de = Math.round((s.a - atraso) * SR) * 4;
+    const buf = Buffer.alloc(n * 4), ini = Math.max(0, de), pula = ini - de; // antes de a narração começar = silêncio
+    const cabe = Math.min(buf.length - pula, tamBruto - ini);
+    if (cabe > 0) fs.readSync(fd, buf, pula, cabe, ini);
     for (let i = 0; i < Math.min(FADE, n); i++) {
       const g = i / FADE;
       for (const off of [i * 4, i * 4 + 2]) buf.writeInt16LE(Math.round(buf.readInt16LE(off) * g), off);
@@ -177,11 +186,13 @@ if (TEM_AUDIO) {
     fs.writeSync(out, buf);
   }
   fs.closeSync(fd); fs.closeSync(out); fs.rmSync(bruto, { force: true });
+  return destino;
 }
+const wavNovo = TEM_AUDIO ? cortarAudio(ORIGEM, path.join(TRAB, 'enxugar-audio.wav')) : null;
+const narrNova = NARR ? cortarAudio(NARR, path.join(TRAB, 'enxuto-narracao-parcial.wav'), NARR_INI) : null;
 
 // ------------------------------------------------------------------ vídeo: escolhe os quadros dos trechos (+ zoom alternado)
-const res = info.match(/Video:.*?, (\d{2,5})x(\d{2,5})/);
-const VW = res ? +res[1] & ~1 : 1080, VH = res ? +res[2] & ~1 : 1920;
+const VW = VISTO_W & ~1, VH = VISTO_H & ~1;
 const sel = segs.map((s) => `gte(t,${(s.a - 0.0005).toFixed(4)})*lt(t,${(s.b - 0.0005).toFixed(4)})`).join('+');
 let filtro = `[0:v]fps=${FPS},select='${sel}',setpts=N/${FPS}/TB`;
 if (OP.zoom && segs.length > 1) {
@@ -210,6 +221,7 @@ for (let tentativa = 0; ; tentativa++) {
   }
 }
 if (wavNovo) fs.rmSync(wavNovo, { force: true });
+if (narrNova) fs.renameSync(narrNova, SAIDA_NARR); else fs.rmSync(SAIDA_NARR, { force: true });
 fs.writeFileSync(ARQ_REL, JSON.stringify({ ...relatorio, assinatura }, null, 1));
 resumo();
 console.log('Pronto:', SAIDA);

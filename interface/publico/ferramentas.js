@@ -1658,10 +1658,11 @@ const AV = (() => {
   let id = null, timer = null;
   const min = (s) => { s = Math.round(s || 0); return s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min` : `${Math.floor(s / 60)} min`; };
   const ST = { gravando: '🔴 Gravando', encerrando: 'Terminando (reconhecendo o resto da fala e juntando)', encerrada: 'Live gravada', parado: 'Gravação parou (programa fechado)', erro: 'Erro' };
+  const st = (e) => (e.status === 'gravando' && e.semConexao ? '🟠 Sem conexão com a live: tentando voltar' : ST[e.status] || e.status || '');
   const FREQ = { 30: 'cortes a cada 30 min', 60: 'cortes a cada 1 hora', 0: 'cortes quando você pedir', fim: 'cortes quando a live acabar' };
   function resumo(e) {
     if (!e?.status) return 'Começando…';
-    return `${ST[e.status] || e.status} · ${min(e.gravadoSeg)} gravados · fala até ${min(e.transcritoSeg)}${e.cortes ? ` · ${e.cortes} corte(s)` : ''}${e.cortesACada !== undefined ? ' · ' + FREQ[e.cortesACada] : ''}`;
+    return `${st(e)} · ${min(e.gravadoSeg)} gravados · fala até ${min(e.transcritoSeg)}${e.cortes ? ` · ${e.cortes} corte(s)` : ''}${e.cortesACada !== undefined ? ' · ' + FREQ[e.cortesACada] : ''}`;
   }
   async function atualizar() {
     clearTimeout(timer);
@@ -1669,7 +1670,7 @@ const AV = (() => {
     let e; try { e = await (await fetch(`/api/projetos/${id}/aovivo`)).json(); } catch { timer = setTimeout(atualizar, 3000); return; }
     const p = (typeof PROJETOS !== 'undefined' ? PROJETOS : []).find((x) => x.id === id);
     $('#av-titulo').textContent = p?.titulo || id;
-    $('#av-meta').textContent = (ST[e.status] || e.status || '') + (e.erro ? ' · ' + e.erro : '') + (e.quedas ? ` · reconectou ${e.quedas}x` : '');
+    $('#av-meta').textContent = st(e) + (e.erro ? ' · ' + e.erro : '') + (e.quedas ? ` · reconectou ${e.quedas}x` : '');
     $('#av-nums').innerHTML = [['Gravado', min(e.gravadoSeg)], ['Fala reconhecida', min(e.transcritoSeg)], ['Já virou corte', min(e.cortadoAte)], ['Cortes', e.cortes || 0]]
       .map(([r, v]) => `<div class="av-num"><small>${r}</small><b>${v}</b></div>`).join('');
     $$('#av-freq .chip').forEach((c) => c.classList.toggle('sel', String(c.dataset.v) === String(e.cortesACada)));

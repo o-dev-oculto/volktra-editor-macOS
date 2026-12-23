@@ -14,6 +14,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { atrasoMarca } from '../motor/cortes-animado.mjs';
+import { idLivre } from '../motor/dependencias.mjs';
 import { duracaoDe } from './duracoes.mjs';
 
 const EXPRESSOES = ['feliz', 'assustado', 'bravo', 'decidido', 'preocupado', 'cansado'];
@@ -72,8 +73,7 @@ export function criarRotasAnimado({ RAIZ, PROJETOS, pastaDoProjeto, slug, ffmpeg
       const origem = slug(d.origem), a = origem && animado(origem);
       if (!a) return json(res, 400, { erro: 'Escolha um vídeo animado que já esteja pronto.' }), true;
       if (!a.horizontal) return json(res, 400, { erro: 'Esse vídeo animado já é em pé (vertical): não precisa de corte vertical.' }), true;
-      let id = slug(`${origem}-cortes`), k = 2;
-      while (fs.existsSync(pastaDoProjeto(id))) id = slug(`${origem}-cortes-${k++}`);
+      const id = idLivre(`${origem.slice(0, 53).replace(/-+$/, '')}-cortes`, (x) => fs.existsSync(pastaDoProjeto(x)));
       const pasta = pastaDoProjeto(id), ped0 = lerJson(path.join(a.pasta, 'pedido.json')) || {};
       await fsp.mkdir(path.join(pasta, 'trabalho'), { recursive: true });
       const zoom = Math.min(3.2, Math.max(1, +d.zoomVertical || 2.2));

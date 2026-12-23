@@ -30,7 +30,7 @@
 // =====================================================================================
 import fs from 'node:fs';
 import path from 'node:path';
-import { RAIZ } from '../motor/dependencias.mjs';
+import { RAIZ, idLivre } from '../motor/dependencias.mjs';
 import { receberArquivo } from './envio.mjs';
 
 export const PASTA_PERFIS = path.join(RAIZ, 'projetos', 'perfis');
@@ -171,7 +171,7 @@ export function salvarPerfil(d) {
   if (!p.modelos.length && !p.regras && !p.canal && !p.video.descricao && !p.video.formato && !p.video.regras.length)
     throw new Error('Escreva pelo menos sobre o canal (ou anexe um texto-modelo de roteiro).');
   let id = antigo ? antigo.id : slug(p.nome) || 'perfil';
-  if (!antigo) { const base = id; for (let i = 2; fs.existsSync(pastaDoPerfil(id)); i++) id = `${base}-${i}`.slice(0, 40); }
+  if (!antigo) id = idLivre(id, (x) => fs.existsSync(pastaDoPerfil(x)), 40);
   const final = { ...p, criado: antigo?.criado || new Date().toISOString(), alterado: new Date().toISOString() };
   gravarJson(arquivoDe(id), final);
   // a tela conferiu a proposta da IA e salvou: ela sai de "para conferir"; o piloto vira o modelo aprovado (se ainda não tem)

@@ -126,8 +126,10 @@ const ENXUTO = (CFG.enxugar && CFG.enxugar.ativo !== false) || (Array.isArray(CF
 if (ENXUTO && !fs.existsSync(path.join(PASTA, 'trabalho', 'enxuto.mp4'))) { console.log('Falta o vídeo enxuto: rode antes  node motor\enxugar.mjs --pasta ' + path.basename(PASTA)); process.exit(1); }
 const VIDEO = ENXUTO ? 'trabalho/enxuto.mp4' : CFG.video, SAIDA = CFG.saida || 'video_editado.mp4';
 const FOCO_X = Math.min(1, Math.max(0, CFG.focoX ?? 0.5)), FOCO_Y = Math.min(1, Math.max(0, CFG.focoY ?? 0.5));
-const NARR = CFG.narracao || null;
-const NARR_INI = NARR ? (CFG.narracaoInicio ?? 0.25) : 0;
+// vídeo + narração com trechos cortados: a narração também vem cortada do enxugar.mjs, já no tempo do vídeo (começa em 0)
+const NARR = CFG.narracao ? (ENXUTO ? 'trabalho/enxuto-narracao.wav' : CFG.narracao) : null;
+const NARR_INI = NARR && !ENXUTO ? (CFG.narracaoInicio ?? 0.25) : 0;
+if (NARR && ENXUTO && !fs.existsSync(path.join(PASTA, NARR))) { console.log('Falta a narração cortada junto com o vídeo: rode antes  node motor/enxugar.mjs --pasta ' + path.basename(PASTA)); process.exit(1); }
 const CARIMBO_Y = CFG.carimboY ?? (HORIZONTAL ? 330 : 720);
 
 // ------------------------------------------------------------------ informações do vídeo original
@@ -417,7 +419,10 @@ const MUSICA = (CFG.musica ?? (NARR ? MUSICA_RESERVA() : false)) && gerarMusica(
 // volume que abaixa durante a fala (ducking): trechos de fala com folga, juntando pausas curtas
 const falas = [];
 for (const p of pal) { const u = falas.at(-1); if (u && p.t0 - u[1] < 0.8) u[1] = p.t1; else falas.push([p.t0, p.t1]); }
-const duck = falas.map(([a, b]) => `clip(min((t-${(a - 0.35).toFixed(2)})/0.3,(${(b + 0.5).toFixed(2)}-t)/0.5),0,1)`).reduce((s, e) => `max(${s},${e})`, '0');
+// o max() vai em árvore (metade com metade): em fila, um dentro do outro, vídeo com ~100 trechos de fala passava do limite de
+// parênteses do ffmpeg e não gravava. O valor é o mesmo.
+const maior = (l) => (l.length < 2 ? l[0] ?? '0' : `max(${maior(l.slice(0, l.length >> 1))},${maior(l.slice(l.length >> 1))})`);
+const duck = maior(falas.map(([a, b]) => `clip(min((t-${(a - 0.35).toFixed(2)})/0.3,(${(b + 0.5).toFixed(2)}-t)/0.5),0,1)`));
 const volExpr = (normal, narrando) => `'${normal}-${(normal - narrando).toFixed(3)}*${duck}'`;
 
 // ------------------------------------------------------------------ zoom de impacto (expressão por quadro)

@@ -33,6 +33,23 @@ export function resolverPasta(nome = '.') {
   return /^(video|voz)-/i.test(path.basename(nome)) && !nome.includes(path.sep) && !nome.includes('/') ? emProjetos : daRaiz;
 }
 
+/** nome de pasta que ainda não existe: base, base-2, base-3… O número entra DENTRO do limite de letras: se passasse, o slug
+ *  cortava o "-2" fora, o nome nunca ficava livre e o programa travava procurando. existe(id) → true se já tem. */
+export function idLivre(base, existe, max = 60) {
+  let id = base;
+  for (let n = 2; existe(id); n++) { const fim = `-${n}`; id = base.slice(0, max - fim.length).replace(/-+$/, '') + fim; }
+  return id;
+}
+
+/** largura e altura do vídeo como ele APARECE, pelo texto do "ffmpeg -i" → [w, h] ou null. Celular em pé grava "deitado" com
+ *  uma marca de rotação: o ffmpeg mostra o tamanho deitado, mas já entrega os quadros em pé. */
+export function tamanhoVisto(info) {
+  const r = String(info).match(/Video:.*?, (\d{2,5})x(\d{2,5})/);
+  if (!r) return null;
+  const girado = /rotate\s*:\s*(90|270|-90)/.test(info) || /rotation of -?(90|270)/.test(info);
+  return girado ? [+r[2], +r[1]] : [+r[1], +r[2]];
+}
+
 const req = createRequire(path.join(RAIZ, 'package.json'));
 const INSTALAR = `No programa, abra "Saúde do programa" e clique em "Consertar o VolktraEditor" (ou rode o "${atalho('Instalar')}").`;
 // nos scripts de terminal: mostra a mensagem sem a "sujeira" do erro e fecha
